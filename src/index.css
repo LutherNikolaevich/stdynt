@@ -2822,6 +2822,19 @@
   .num {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Here rather than in deferred.css so reduced motion is in force from the
+     first painted frame, not from the moment the deferred sheet is switched
+     on. The deferred sheet keeps what this cannot express. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
 /* Paper gets the numbers, not the app chrome: a light high-contrast palette,

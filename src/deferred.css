@@ -1567,10 +1567,9 @@
     }
   }
 
+  /* The universal reset is in src/index.css (critical), so it is in force
+     before this sheet applies; only what it cannot express stays here. */
   @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after,
     ::view-transition-group(*),
     ::view-transition-old(*),
     ::view-transition-new(*) {
