@@ -2306,6 +2306,10 @@ button[aria-busy='true']:disabled {
   rotate: 90deg;
 }
 
+.fab__label {
+  display: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .fab:hover {
     background: color-mix(in srgb, var(--text) 86%, var(--sun));
@@ -3881,7 +3885,19 @@ button[aria-busy='true']:disabled {
     left: auto;
     bottom: auto;
     translate: none;
-    width: 56px;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 0 14px;
+    font-size: 0.9375rem;
+  }
+
+  .fab__label {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .bottom-nav {
@@ -4052,14 +4068,11 @@ button[aria-busy='true']:disabled {
   }
 
   .fab .kbd-hint {
-    position: absolute;
-    top: 50%;
-    left: calc(100% + 10px);
-    right: auto;
-    margin-left: 0;
-    translate: 0 -50%;
-    border-color: var(--line);
-    color: var(--text-2);
+    position: static;
+    margin-left: auto;
+    translate: none;
+    border-color: color-mix(in srgb, var(--ground) 28%, transparent);
+    color: color-mix(in srgb, var(--ground) 72%, transparent);
   }
 }
 

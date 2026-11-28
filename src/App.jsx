@@ -395,6 +395,12 @@ const ADD_FORMS = {
   loans: ['add-loans', 'Add loan'],
   accounts: ['add-accounts', 'Add account']
 };
+const FAB_LABELS = {
+  today: 'Log expense',
+  subs: 'Add sub',
+  loans: 'Add loan',
+  accounts: 'Add'
+};
 const ADD_SHEET_LABELS = {
   account: 'Add account',
   transfer: 'Transfer money',
@@ -3391,6 +3397,7 @@ export default function App() {
               ) : (
                 <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
               )}
+              <span className="fab__label">{fabOpen ? 'Close' : FAB_LABELS[view]}</span>
               {!fabOpen && <kbd className="kbd-hint" aria-hidden="true">N</kbd>}
             </button>
           </>
@@ -3403,6 +3410,7 @@ export default function App() {
             aria-keyshortcuts="N"
           >
             <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
+            <span className="fab__label">{FAB_LABELS[view]}</span>
             <kbd className="kbd-hint" aria-hidden="true">N</kbd>
           </button>
         )}
