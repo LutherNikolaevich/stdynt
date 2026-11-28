@@ -1,18 +1,3 @@
-/* Naming convention ──────────────────────────────────────────────────────
-   BEM-style, applied consistently across the app:
-
-     .block                  standalone component            .ledger, .icon-btn
-     .block__element         a part of that component        .ledger__row
-     .block--modifier        a variant of the block          .btn--ink
-     .block__element--modifier                               .bottom-nav__icon--today
-     .is-* / .has-*          state toggled by JS or aria     .is-open, .is-scrolled
-     .u-*                    single-purpose helper           .u-num, .u-sr-only
-
-   Blocks may be hyphenated (e.g. .row-edit), and a shared part keeps its own
-   block name when it is reused outside one parent. Element/state classes never
-   carry styling on their own: a modifier is always written next to its block,
-   so names cannot collide by accident.                                            */
-
 :root {
 
   --ground: #10241c;
@@ -114,7 +99,7 @@
   --rise: 8px;
 
   --nav-h: 72px;
-  --rail-w: clamp(184px, 18vw, 216px); /* grows with the window; never squeezes the card */
+  --rail-w: clamp(184px, 18vw, 216px);
   --safe-b: env(safe-area-inset-bottom, 0px);
 
   color-scheme: dark;
@@ -4754,11 +4739,6 @@ button[aria-busy='true']:disabled {
   }
 }
 
-/* ── Print ──────────────────────────────────────────────────────────────
-   Paper gets the numbers, not the app chrome: a light high-contrast
-   palette, no navigation/sheets/toasts, and cards that don't split
-   across pages. Everything else is hidden rather than re-laid out. */
-
 @media print {
   @page {
     margin: 14mm 12mm;
@@ -4833,7 +4813,6 @@ button[aria-busy='true']:disabled {
     transition: none !important;
   }
 
-  /* App chrome and anything you can only click */
   .topbar,
   .rail,
   .fab,
@@ -4888,7 +4867,6 @@ button[aria-busy='true']:disabled {
     break-inside: avoid;
   }
 
-  /* The today well: drop the water effect and stamp the number plainly */
   .well,
   .intro__well {
     min-height: 0;
@@ -4921,7 +4899,6 @@ button[aria-busy='true']:disabled {
     font-size: 1.5rem;
   }
 
-  /* Rows and lists should stay whole on one page */
   .ledger__head,
   .ledger__row,
   .history__day-head,

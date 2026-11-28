@@ -4039,11 +4039,11 @@ export default function App() {
               {data.debts.length > 0 && (
                 <dl className="math math--loans">
                   <div>
-                    <dt><Mark dir="out" />You owe</dt>
+                    <dt>You owe</dt>
                     <dd className={owedTotal > 0 ? 'u-neg' : ''}><Money value={owedTotal} sym={sym} /></dd>
                   </div>
                   <div>
-                    <dt><Mark dir="in" />Owed to you</dt>
+                    <dt>Owed to you</dt>
                     <dd className="u-pos"><Money value={owedToMeTotal} sym={sym} /></dd>
                   </div>
                 </dl>
@@ -4121,7 +4121,6 @@ export default function App() {
                           <span className="u-grow">
                             {debt.person}
                             <small className={iOwe ? 'u-neg' : 'u-pos'}>
-                              <Mark dir={iOwe ? 'out' : 'in'} />
                               {[iOwe ? 'You owe' : 'Owed to you', debt.date && dueLabel(debt.date), accountLabel(debt.accountId), debt.note]
                                 .filter(Boolean)
                                 .join(' · ')}
