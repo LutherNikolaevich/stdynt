@@ -4945,3 +4945,212 @@ button[aria-busy='true']:disabled {
     color: inherit;
   }
 }
+
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  .row-button,
+  .list__row,
+  .card__list .row-button,
+  .history__day-head,
+  .more-btn {
+    min-height: 40px;
+  }
+
+  .card__list li {
+    min-height: 44px;
+    row-gap: 0;
+  }
+
+  .transfers .card__list li {
+    padding-block: 2px;
+  }
+
+  .card__list small {
+    line-height: 1.3;
+  }
+
+  .list__row,
+  .ledger__row,
+  .card__list li,
+  .cat-list li,
+  .pay-list li {
+    transition: background-color 140ms ease;
+  }
+
+  .list__row:hover,
+  .ledger__row:hover,
+  .card__list li:hover,
+  .cat-list li:hover,
+  .pay-list li:hover {
+    background: rgb(246 241 228 / 0.04);
+  }
+
+  .row-delete {
+    width: 32px;
+    height: 32px;
+    margin-left: 12px;
+    margin-right: -4px;
+    border-radius: 6px;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 120ms ease,
+      background-color var(--dur-ui) ease,
+      color var(--dur-ui) ease,
+      transform 0.35s var(--spring);
+  }
+
+  :is(.list__row, .ledger__row, .card__list li, .cat-list li):hover > .row-delete,
+  :is(.list__row, .ledger__row, .card__list li, .cat-list li):focus-within > .row-delete {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .btn {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 16px;
+    font-size: 0.875rem;
+  }
+
+  .settle {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 0.8125rem;
+  }
+
+  .fab {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 0.875rem;
+  }
+
+  .fab__action {
+    height: 40px;
+    padding: 0 14px 0 12px;
+    font-size: 0.875rem;
+  }
+
+  .radio-seg {
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .radio-seg > label > span,
+  .radio-seg--kind > button > span {
+    min-height: 34px;
+    height: 34px;
+    font-size: 0.875rem;
+  }
+
+  .sort-seg {
+    padding: 2px;
+  }
+
+  .sort-seg span {
+    min-height: 34px;
+    font-size: 0.8125rem;
+  }
+
+  .history__field input,
+  .history__field select {
+    height: 40px;
+    font-size: 0.9375rem;
+  }
+
+  .loan-meta {
+    margin: -2px 0 4px;
+  }
+
+  .card__list li.loan-row {
+    row-gap: 2px;
+  }
+
+  .list__row .row-button {
+    padding-block: 4px;
+  }
+
+  .list__row .list__main {
+    line-height: 1.35;
+  }
+
+  .loan-badge {
+    padding-block: 1px;
+  }
+
+  .loan-meta .loan-plan {
+    margin-top: 4px;
+    line-height: 1.35;
+  }
+
+  .loan-bar {
+    height: 4px;
+  }
+}
+
+@media (min-width: 1000px) {
+  :focus-visible,
+  .card :focus-visible,
+  .sheet :focus-visible,
+  .confirm :focus-visible,
+  .slip :focus-visible,
+  .ledger__fold:focus-visible,
+  .row-button:focus-visible,
+  .bottom-nav a:focus-visible,
+  .history__day-head:focus-visible,
+  .more-btn:focus-visible,
+  .radio-seg--kind > button:focus-visible > span,
+  .sort-seg input:focus-visible + span,
+  .radio-seg input:focus-visible + span,
+  .cat-name:focus,
+  .field input:focus,
+  .field select:focus,
+  .btn:has(input[type='file']:focus-visible),
+  .amount-field:focus-within,
+  .chip input:focus-visible + span,
+  .toast__undo:focus-visible,
+  .history__field input:focus-visible,
+  .history__field select:focus-visible,
+  .fold:focus-visible,
+  .history__filters-btn:focus-visible,
+  .sheet__when-sum:focus-visible {
+    outline: 2px solid var(--accent-positive);
+    outline-offset: 2px;
+  }
+
+  .amount-field input:focus,
+  .amount-field input:focus-visible {
+    outline: none;
+  }
+
+  button,
+  a,
+  label,
+  select,
+  .row-button,
+  .row-delete,
+  .settle,
+  .more-btn,
+  .fab,
+  .fab__action,
+  .chip {
+    cursor: pointer;
+  }
+
+  .list__row,
+  .ledger__row,
+  .card__list li,
+  .history__day,
+  .card {
+    cursor: default;
+  }
+
+  input[type='text'],
+  input[type='search'],
+  input[type='number'],
+  textarea,
+  .cat-name {
+    cursor: text;
+  }
+}
