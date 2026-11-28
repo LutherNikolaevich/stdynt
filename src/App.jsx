@@ -420,6 +420,12 @@ const ADD_FORMS = {
   loans: ['add-loans', 'Add loan'],
   accounts: ['add-accounts', 'Add account']
 };
+const FAB_LABELS = {
+  today: 'Log expense',
+  subs: 'Add sub',
+  loans: 'Add loan',
+  accounts: 'Add'
+};
 const ADD_SHEET_LABELS = {
   account: 'Add account',
   transfer: 'Transfer money',
@@ -590,12 +596,14 @@ const shortNumber = (num, currencySymbol, tier) => {
 function MoneyFit({ parts, sym, className = '' }) {
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
-  const text = ({ value, sign = 'neg' }, t) => {
+  const markOf = ({ value, sign = 'neg' }) => {
     const val = Number(value || 0);
-    const mark = sign === '+' ? '+' : val < 0 ? '−' : sign === 'both' ? '+' : '';
-    return `${mark}${sym}${shortNumber(val, sym, t)}`;
+    if (sign === '+') return val < 0 ? '−' : '▲';
+    if (val < 0) return '−';
+    return sign === 'both' ? '▲' : '';
   };
-  const full = parts.map((p) => text(p, 0)).join(' ');
+  const text = ({ value }, t) => `${sym}${shortNumber(Number(value || 0), sym, t)}`;
+  const full = parts.map((p) => `${markOf(p) === '▲' ? '+' : markOf(p)}${text(p, 0)}`).join(' ');
   const key = `${full}|${width}`;
   const [fit, setFit] = useState({ key, tier: 0 });
   const tier = fit.key === key ? fit.tier : 0;
@@ -616,6 +624,7 @@ function MoneyFit({ parts, sym, className = '' }) {
       {tier > 0 && <span className="sr-only">{full}</span>}
       {parts.map((p, i) => (
         <span key={i} className={p.className} aria-hidden={tier > 0 ? 'true' : undefined}>
+          {markOf(p) && <span className="u-mark" aria-hidden="true">{markOf(p)}</span>}
           {text(p, tier)}
         </span>
       ))}
@@ -624,6 +633,10 @@ function MoneyFit({ parts, sym, className = '' }) {
 }
 
 const Money = ({ value, sym, sign }) => <MoneyFit sym={sym} parts={[{ value, sign }]} />;
+
+const Mark = ({ dir }) => (
+  <span className="u-mark" aria-hidden="true">{dir === 'out' ? '→' : dir === 'in' ? '←' : dir > 0 ? '▲' : '▼'}</span>
+);
 
 const PLAN_FREQUENCY_LABELS = { weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly', custom: 'Custom' };
 
@@ -1135,12 +1148,6 @@ export default function App() {
     const val = Number(amount || 0);
     const formatted = formatNumber(val, sym);
     return val < 0 ? `−${sym}${formatted}` : `${sym}${formatted}`;
-  };
-
-  const signed = (amount) => {
-    const val = Number(amount || 0);
-    const formatted = formatNumber(val, sym);
-    return `${val >= 0 ? '+' : '−'}${sym}${formatted}`;
   };
 
   const categories = data.categories;
@@ -1817,7 +1824,7 @@ export default function App() {
             <span>{entryLabel(exp)}</span>
             {meta && <small>{meta}</small>}
           </span>
-          <span className="num amt">{entryAmount(exp)}</span>
+          <span className="num amt">{isIncome && <Mark dir={1} />}{fmt(exp.amount)}</span>
         </button>
         <button
           className="row-del"
@@ -3276,6 +3283,7 @@ export default function App() {
               ) : (
                 <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
               )}
+              <span className="fab-label">{fabOpen ? 'Close' : FAB_LABELS[view]}</span>
               {!fabOpen && <kbd className="nav-kbd" aria-hidden="true">N</kbd>}
             </button>
           </>
@@ -3288,6 +3296,7 @@ export default function App() {
             aria-keyshortcuts="N"
           >
             <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
+            <span className="fab-label">{FAB_LABELS[view]}</span>
             <kbd className="nav-kbd" aria-hidden="true">N</kbd>
           </button>
         )}
@@ -3458,7 +3467,7 @@ export default function App() {
                         >
                           <span className="d">{entryStamp(exp, todayStr)}</span>
                           <span className="what">{entryLabel(exp)}</span>
-                          <span className={`n ${exp.kind === 'income' ? 'pos' : ''}`}>{entryAmount(exp)}</span>
+                          <span className={`n ${exp.kind === 'income' ? 'pos' : ''}`}>{exp.kind === 'income' && <Mark dir={1} />}{fmt(exp.amount)}</span>
                         </button>
                         <button
                           className="row-del"
@@ -3498,7 +3507,7 @@ export default function App() {
                         <span className="n">{row.base ? '' : fmt(row.spent)}</span>
                         <span className={`mini-stamp ${row.carried < 0 ? 'debt' : ''}`}>
                           <span className="sr-only">{row.carried < 0 ? 'Debt carried ' : 'Carried '}</span>
-                          {signed(row.carried)}
+                          <Mark dir={row.carried < 0 ? -1 : 1} />{fmt(row.carried)}
                         </span>
                       </div>
                     ))}
@@ -4701,7 +4710,7 @@ export default function App() {
               </section>
 
               <section className="card pad" id="categories-settings" aria-labelledby="cats-heading">
-                <h2 id="cats-heading">Expense categories</h2>
+                <h2 id="cats-heading">Categories</h2>
                 <div className="cat-head" aria-hidden="true">
                   <span>Ink</span>
                   <span>Name</span>

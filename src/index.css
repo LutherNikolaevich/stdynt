@@ -223,27 +223,29 @@
        steps to the eye, which hex and rgb ramps cannot do because their
        channels are gamma-encoded. */
 
-    /* Pine surfaces, L 20% to 48% in eight even steps of 4%. */
-    --ground-deep: oklch(20% 0.024 166deg);
-    --ground: oklch(24% 0.031 166deg);
-    --surface-1: oklch(28% 0.037 166deg);
-    --surface-2: oklch(32% 0.042 166deg);
-    --surface-3: oklch(36% 0.047 166deg);
-    --line: oklch(40% 0.051 165deg);
-    --panel-line: oklch(44% 0.053 164deg);
-
-    /* Vellum ink, L 70% to 96% in three even steps of 13%. */
-    --text-1: oklch(96% 0.017 92deg);
-    --text: var(--text-1);
-    --text-2: oklch(83% 0.03 110deg);
-    --text-3: oklch(70% 0.04 122deg);
-
-    /* Accents: one hue each, lightness and chroma shared so none shouts. */
-    --accent-money: oklch(83% 0.06 85.5deg);
-    --sun: var(--accent-money);
-    --accent-debt: oklch(72% 0.141 30deg);
-    --red: var(--accent-debt);
-    --accent-warn: oklch(74.5% 0.131 60deg);
+    /* Pine surfaces, hex so the printed and on-screen tokens stay one set. */
+    --ground-deep: #0b1a14;
+    --ground: #10241c;
+    --surface-1: #173026;
+    --surface-2: #1b382c;
+    --surface-3: #214435;
+    --line: #2a4d3c;
+    --panel-line: #2f5443;
+    --fg: #f6f1e4;
+    --fg-muted: #b9c2ab;
+    --fg-subtle: #a3b294;
+    --text-1: var(--fg);
+    --text: var(--fg);
+    --text-2: var(--fg-muted);
+    --text-3: var(--fg-subtle);
+    --accent-positive: #d8c49a;
+    --accent-negative: #f59080;
+    --accent-warning: #e8974f;
+    --accent-money: var(--accent-positive);
+    --sun: var(--accent-positive);
+    --accent-debt: var(--accent-negative);
+    --red: var(--accent-negative);
+    --accent-warn: var(--accent-warning);
     --warn: var(--accent-warn);
     --warn-dark: var(--accent-warn);
     --warn-bar: var(--accent-warn);
@@ -252,9 +254,9 @@
     --panel-2: var(--surface-2);
     --field-bg: var(--ground);
     --field-bg-focus: var(--ground-deep);
-    --field-border: oklch(62% 0.052 125deg);
-    --control-border: oklch(62% 0.052 125deg);
-    --placeholder: oklch(70% 0.049 125deg);
+    --field-border: #7f8c6a;
+    --control-border: #7f8c6a;
+    --placeholder: #a3b094;
 
     /* Translucent washes, named by their alpha so tints stay in one place. */
     --wash-3: oklch(96% 0.017 92deg / 3%);
@@ -284,7 +286,7 @@
 
     /* Type scale. */
     --text-nano: 0.6875rem;
-    --text-caption: 0.75rem;
+    --text-caption: 0.8125rem;
     --text-label: 0.8125rem;
     --text-ui: 0.875rem;
     --text-body-sm: 0.9375rem;
@@ -729,9 +731,7 @@
     flex-direction: column;
     min-height: clamp(14.5rem, 64cqi, 21.25rem);
     padding: 1.125rem var(--space-5) 0.875rem;
-    background:
-      radial-gradient(120% 80% at 20% 0%, oklch(96% 0.017 92deg / 5.5%), oklch(96% 0.017 92deg / 0%) 60%),
-      var(--ground-deep);
+    background: var(--ground-deep);
     overflow: hidden;
   }
 
@@ -2544,6 +2544,20 @@
     margin-bottom: var(--space-2);
   }
 
+  .u-mark {
+    display: inline-block;
+    min-width: 0.72em;
+    margin-right: 0.16em;
+    font-size: 0.85em;
+    line-height: 1;
+    text-align: center;
+    color: currentcolor;
+  }
+
+  .fab-label {
+    display: none;
+  }
+
   .fab {
     position: fixed;
     left: 50%;
@@ -2830,19 +2844,25 @@
     --panel-2: #fff;
     --panel-line: #ccc;
     --line: #bbb;
-    --text-1: #111;
-    --text: #111;
-    --text-2: #3b3b3b;
-    --text-3: #555;
-    --accent-money: #6d5a29;
-    --sun: #6d5a29;
-    --accent-debt: #9c2417;
-    --red: #9c2417;
-    --accent-warn: #8a5400;
-    --warn: #8a5400;
-    --warn-dark: #8a5400;
-    --warn-bar: #8a5400;
-    --over-bar: #9c2417;
+    --fg: #111;
+    --fg-muted: #3b3b3b;
+    --fg-subtle: #555;
+    --text-1: var(--fg);
+    --text: var(--fg);
+    --text-2: var(--fg-muted);
+    --text-3: var(--fg-subtle);
+    --accent-positive: #6d5a29;
+    --accent-negative: #9c2417;
+    --accent-warning: #8a5400;
+    --accent-money: var(--accent-positive);
+    --sun: var(--accent-positive);
+    --accent-debt: var(--accent-negative);
+    --red: var(--accent-negative);
+    --accent-warn: var(--accent-warning);
+    --warn: var(--accent-warn);
+    --warn-dark: var(--accent-warn);
+    --warn-bar: var(--accent-warn);
+    --over-bar: var(--accent-negative);
     --field-bg: #fff;
     --field-bg-focus: #fff;
     --field-border: #888;

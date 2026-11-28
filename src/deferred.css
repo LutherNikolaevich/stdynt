@@ -936,7 +936,7 @@
   }
 
   .pay-list li.is-done {
-    opacity: 0.7;
+    color: var(--text-2);
   }
 
   .pay-list li.is-late .pay-note {
@@ -1365,7 +1365,19 @@
       inset-inline-start: auto;
       bottom: auto;
       translate: none;
-      width: 3.5rem;
+      width: 100%;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 0 14px;
+      font-size: 0.9375rem;
+    }
+
+    .fab-label {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .bottom-nav {
@@ -1546,13 +1558,12 @@
     }
 
     .fab .nav-kbd {
-      position: absolute;
-      top: 50%;
-      inset-inline: calc(100% + 0.625rem) auto;
-      margin-inline-start: 0;
-      translate: 0 -50%;
-      border-color: var(--line);
-      color: var(--text-2);
+      position: static;
+      inset-inline: auto;
+      margin-inline-start: auto;
+      translate: none;
+      border-color: color-mix(in srgb, var(--ground) 28%, transparent);
+      color: color-mix(in srgb, var(--ground) 72%, transparent);
     }
   }
 
