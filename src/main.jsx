@@ -1,12 +1,33 @@
+import './font.css';
+import './index.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App, { announceNewBuild } from './App.jsx';
-import '@fontsource-variable/bricolage-grotesque/wdth.css';
-import './index.css';
+import ConsentBanner from './ConsentBanner.jsx';
+import { initConsent } from './consent.js';
+
+// Declares the Consent Mode v2 defaults before any Google tag can exist.
+initConsent();
+
+// Critical styles are inlined in the document. The rest of the app's CSS is
+// linked with media="print" so the browser fetches it without blocking the
+// first paint; switching the media to "all" applies it once the shell is up.
+document.querySelector('link[data-deferred-css]')?.setAttribute('media', 'all');
 
 for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
   document.addEventListener(type, (event) => event.preventDefault());
 }
+
+// A long press on a touch screen asks the browser for its own menu — text
+// selection, "open link in new tab", save image — which covers the app even
+// when the text itself is not selectable. Keep the menu on text fields, where
+// it is the paste and cursor UI, and leave mouse right clicks alone.
+const TEXT_ENTRY = 'input, textarea, select, [contenteditable], [contenteditable] *';
+document.addEventListener('contextmenu', (event) => {
+  if (event.pointerType === 'mouse') return;
+  if (event.target instanceof Element && event.target.closest(TEXT_ENTRY)) return;
+  event.preventDefault();
+});
 
 const readSaved = () => {
   try {
@@ -50,8 +71,8 @@ class ErrorBoundary extends React.Component {
             display: 'grid',
             placeItems: 'center',
             padding: '24px',
-            background: '#172d24',
-            color: '#f5f0e6',
+            background: 'oklch(28% 0.037 166deg)',
+            color: 'oklch(96% 0.017 92deg)',
             fontFamily: "'Bricolage Grotesque Variable', system-ui, sans-serif"
           }}
         >
@@ -59,8 +80,8 @@ class ErrorBoundary extends React.Component {
             className="card"
             style={{
               maxWidth: '400px',
-              background: '#1e3b2f',
-              color: '#f5f0e6',
+              background: 'oklch(32% 0.042 166deg)',
+              color: 'oklch(96% 0.017 92deg)',
               padding: '24px',
               borderRadius: '16px'
             }}
@@ -68,7 +89,7 @@ class ErrorBoundary extends React.Component {
             <h1 style={{ fontWeight: 700, fontSize: '1.75rem', marginBottom: '8px' }}>
               Something went wrong
             </h1>
-            <p style={{ marginBottom: '16px', fontSize: '0.9375rem', color: '#b5bda4' }}>
+            <p style={{ marginBottom: '16px', fontSize: '0.9375rem', color: 'oklch(83% 0.03 110deg)' }}>
               {saved
                 ? 'stdynt hit a problem it could not recover from. What you saved is still on this device. Save a copy of it before trying anything else.'
                 : 'stdynt hit a problem it could not recover from.'}
@@ -96,6 +117,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
+    <ConsentBanner />
   </React.StrictMode>
 );
 
@@ -128,8 +150,12 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   };
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      if (newBuildReady && !busy()) window.location.reload();
+    if (document.visibilityState === 'hidden') return;
+    // An update is applied with a navigation, so it waits until the page is
+    // visible again. Reloading while hidden would evict a page the browser
+    // could otherwise keep in its back/forward cache for the trip back.
+    if (newBuildReady && !busy()) {
+      window.location.reload();
       return;
     }
     if (Date.now() - lastCheck >= UPDATE_CHECK_MS) checkForNewBuild();

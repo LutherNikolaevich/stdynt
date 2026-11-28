@@ -1,0 +1,38 @@
+/* The fallback the app paints with until the woff2 arrives. Its metrics are
+   copied from the webfont so the swap changes the letterforms only: the ascent
+   and descent come from the font's own hhea table (930 and 270 at 1000 units,
+   see scripts/font-metrics.mjs), and size-adjust is the measured width ratio
+   between this face and the webfont, so a line of text wraps in the same place
+   and nothing below it moves. Arial is narrower than Bricolage, so the fallback
+   is scaled up; without that, every wrapped line re-flows when the real face
+   arrives. */
+@font-face {
+  font-family: 'Bricolage Fallback';
+  font-style: normal;
+  font-weight: 200 800;
+  src: local('Arial'), local('Helvetica Neue'), local('Helvetica');
+  size-adjust: 107.02%;
+  ascent-override: 86.9%;
+  descent-override: 25.23%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  src: url('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wdth-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  src: url('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-ext-wdth-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
