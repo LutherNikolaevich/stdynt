@@ -738,12 +738,14 @@ const shortNumber = (num, currencySymbol, tier) => {
 function MoneyFit({ parts, sym, className = '' }) {
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
-  const text = ({ value, sign = 'neg' }, t) => {
+  const markOf = ({ value, sign = 'neg' }) => {
     const val = Number(value || 0);
-    const mark = sign === '+' ? '+' : val < 0 ? '−' : sign === 'both' ? '+' : '';
-    return `${mark}${sym}${shortNumber(val, sym, t)}`;
+    if (sign === '+') return val < 0 ? '−' : '▲';
+    if (val < 0) return '−';
+    return sign === 'both' ? '▲' : '';
   };
-  const full = parts.map((p) => text(p, 0)).join(' ');
+  const text = ({ value }, t) => `${sym}${shortNumber(Number(value || 0), sym, t)}`;
+  const full = parts.map((p) => `${markOf(p) === '▲' ? '+' : markOf(p)}${text(p, 0)}`).join(' ');
   const key = `${full}|${width}`;
   const [fit, setFit] = useState({ key, tier: 0 });
   const tier = fit.key === key ? fit.tier : 0;
@@ -764,6 +766,7 @@ function MoneyFit({ parts, sym, className = '' }) {
       {tier > 0 && <span className="u-sr-only">{full}</span>}
       {parts.map((p, i) => (
         <span key={i} className={p.className} aria-hidden={tier > 0 ? 'true' : undefined}>
+          {markOf(p) && <span className="u-mark" aria-hidden="true">{markOf(p)}</span>}
           {text(p, tier)}
         </span>
       ))}
@@ -772,6 +775,10 @@ function MoneyFit({ parts, sym, className = '' }) {
 }
 
 const Money = ({ value, sym, sign }) => <MoneyFit sym={sym} parts={[{ value, sign }]} />;
+
+const Mark = ({ dir }) => (
+  <span className="u-mark" aria-hidden="true">{dir === 'out' ? '→' : dir === 'in' ? '←' : dir > 0 ? '▲' : '▼'}</span>
+);
 
 const PLAN_FREQUENCY_LABELS = { weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly', custom: 'Custom' };
 
@@ -1254,12 +1261,6 @@ export default function App() {
     const val = Number(amount || 0);
     const formatted = formatNumber(val, sym);
     return val < 0 ? `−${sym}${formatted}` : `${sym}${formatted}`;
-  };
-
-  const signed = (amount) => {
-    const val = Number(amount || 0);
-    const formatted = formatNumber(val, sym);
-    return `${val >= 0 ? '+' : '−'}${sym}${formatted}`;
   };
 
   const categories = data.categories;
@@ -1931,7 +1932,7 @@ export default function App() {
             <span>{entryLabel(exp)}</span>
             {meta && <small>{meta}</small>}
           </span>
-          <span className="u-num list__amount">{entryAmount(exp)}</span>
+          <span className="u-num list__amount">{isIncome && <Mark dir={1} />}{fmt(exp.amount)}</span>
         </button>
         <button
           className="row-delete"
@@ -3567,7 +3568,7 @@ export default function App() {
                         >
                           <span className="ledger__date">{entryStamp(exp, todayStr)}</span>
                           <span className="ledger__what">{entryLabel(exp)}</span>
-                          <span className={`ledger__amount ${exp.kind === 'income' ? 'u-pos' : ''}`}>{entryAmount(exp)}</span>
+                          <span className={`ledger__amount ${exp.kind === 'income' ? 'u-pos' : ''}`}>{exp.kind === 'income' && <Mark dir={1} />}{fmt(exp.amount)}</span>
                         </button>
                         <button
                           className="row-delete"
@@ -3607,7 +3608,7 @@ export default function App() {
                         <span className="ledger__amount">{row.base ? '' : fmt(row.spent)}</span>
                         <span className={`mini-stamp ${row.carried < 0 ? 'is-debt' : ''}`}>
                           <span className="u-sr-only">{row.carried < 0 ? 'Debt carried ' : 'Carried '}</span>
-                          {signed(row.carried)}
+                          <Mark dir={row.carried < 0 ? -1 : 1} />{fmt(row.carried)}
                         </span>
                       </div>
                     ))}
@@ -4038,11 +4039,11 @@ export default function App() {
               {data.debts.length > 0 && (
                 <dl className="math math--loans">
                   <div>
-                    <dt>You owe</dt>
+                    <dt><Mark dir="out" />You owe</dt>
                     <dd className={owedTotal > 0 ? 'u-neg' : ''}><Money value={owedTotal} sym={sym} /></dd>
                   </div>
                   <div>
-                    <dt>Owed to you</dt>
+                    <dt><Mark dir="in" />Owed to you</dt>
                     <dd className="u-pos"><Money value={owedToMeTotal} sym={sym} /></dd>
                   </div>
                 </dl>
@@ -4120,6 +4121,7 @@ export default function App() {
                           <span className="u-grow">
                             {debt.person}
                             <small className={iOwe ? 'u-neg' : 'u-pos'}>
+                              <Mark dir={iOwe ? 'out' : 'in'} />
                               {[iOwe ? 'You owe' : 'Owed to you', debt.date && dueLabel(debt.date), accountLabel(debt.accountId), debt.note]
                                 .filter(Boolean)
                                 .join(' · ')}
