@@ -67,6 +67,16 @@ import {
   accountBalance
 } from './budget.js';
 import { prefersReducedMotion, useNearViewport, useWindowedRows } from './perf.jsx';
+import {
+  has,
+  round2,
+  withAccount,
+  dropAccount,
+  accountLinks,
+  restoreAccount,
+  applyEntryChange,
+  syncDebtFromEntry
+} from './logic.js';
 import { ConsentCard } from './ConsentBanner.jsx';
 import Shell from './Shell.jsx';
 
@@ -216,10 +226,6 @@ const makeDefaultState = () => ({
   }
 });
 
-const round2 = (n) => Math.round(n * 100) / 100;
-
-const has = (v) => v !== undefined && v !== null;
-
 const ACCOUNT_TYPES = [
   ['bank', 'Bank'],
   ['ewallet', 'E-wallet']
@@ -231,90 +237,6 @@ const ACCOUNT_PRESETS = {
   ewallet: ['Maya', 'GCash']
 };
 const CUSTOM_PRESET = '__custom__';
-
-const withAccount = (x, accountId) => {
-  const { accountId: _old, ...rest } = x;
-  return has(accountId) ? { ...rest, accountId } : rest;
-};
-
-const dropAccount = (d, accountId) => {
-  const strip = (x) => (x.accountId === accountId ? withAccount(x, null) : x);
-  return {
-    ...d,
-    accounts: d.accounts.filter((a) => a.id !== accountId),
-    transfers: d.transfers.filter((t) => t.fromId !== accountId && t.toId !== accountId),
-    expenses: d.expenses.map(strip),
-    income: d.income.map(strip),
-    subscriptions: d.subscriptions.map(strip),
-    goals: d.goals.map((g) => ({ ...g, contributions: g.contributions.map(strip) })),
-    debts: d.debts.map((debt) => {
-      const payments = Array.isArray(debt.payments) ? debt.payments : [];
-      const touched = debt.accountId === accountId || payments.some((p) => p.accountId === accountId);
-      return touched ? { ...strip(debt), payments: payments.map(strip) } : debt;
-    })
-  };
-};
-
-const accountLinks = (d, accountId) => {
-  const ids = (rows) => new Set(rows.filter((x) => x.accountId === accountId).map((x) => x.id));
-  const payments = d.debts.flatMap((debt) => (Array.isArray(debt.payments) ? debt.payments : []));
-  return {
-    expenses: ids(d.expenses),
-    income: ids(d.income),
-    subscriptions: ids(d.subscriptions),
-    contributions: ids(d.goals.flatMap((g) => g.contributions)),
-    debts: ids(d.debts),
-    payments: ids(payments),
-    transfers: d.transfers.filter((t) => t.fromId === accountId || t.toId === accountId)
-  };
-};
-
-const restoreAccount = (d, account, index, links) => {
-  if (d.accounts.some((a) => a.id === account.id)) return d;
-  const accounts = [...d.accounts];
-  accounts.splice(Math.max(0, Math.min(index, accounts.length)), 0, account);
-  const relink = (set) => (x) => (set.has(x.id) && !has(x.accountId) ? { ...x, accountId: account.id } : x);
-  const known = (id) => id === null || accounts.some((a) => a.id === id);
-  const back = links.transfers.filter(
-    (t) => known(t.fromId) && known(t.toId) && !d.transfers.some((x) => x.id === t.id)
-  );
-  return {
-    ...d,
-    accounts,
-    transfers: [...d.transfers, ...back],
-    expenses: d.expenses.map(relink(links.expenses)),
-    income: d.income.map(relink(links.income)),
-    subscriptions: d.subscriptions.map(relink(links.subscriptions)),
-    goals: d.goals.map((g) => ({ ...g, contributions: g.contributions.map(relink(links.contributions)) })),
-    debts: d.debts.map((debt) => {
-      const payments = Array.isArray(debt.payments) ? debt.payments : [];
-      const touched = links.debts.has(debt.id) || payments.some((p) => links.payments.has(p.id));
-      return touched ? { ...relink(links.debts)(debt), payments: payments.map(relink(links.payments)) } : debt;
-    })
-  };
-};
-
-const applyEntryChange = (d, kind, before, after, todayStr, index = 0) => {
-  const key = kind === 'income' ? 'income' : 'expenses';
-  let list = d[key];
-  if (before && after) {
-    list = list.map((x) => (x.id === before.id ? after : x));
-  } else if (after) {
-    if (list.some((x) => x.id === after.id)) return d;
-    list = [...list];
-    list.splice(Math.max(0, Math.min(index, list.length)), 0, after);
-  } else if (before) {
-    list = list.filter((x) => x.id !== before.id);
-  }
-  const delta = foldDelta(d.settings, todayStr, after, kind) - foldDelta(d.settings, todayStr, before, kind);
-  return {
-    ...d,
-    [key]: list,
-    settings: delta
-      ? { ...d.settings, rolloverBase: round2((Number(d.settings.rolloverBase) || 0) + delta) }
-      : d.settings
-  };
-};
 
 const applyLoanChange = (d, debtBefore, debtAfter, steps, todayStr, index = d.debts.length) => {
   let debts = d.debts;
@@ -337,19 +259,6 @@ const applyLoanChange = (d, debtBefore, debtAfter, steps, todayStr, index = d.de
     next = applyEntryChange(next, kind, before, after, todayStr);
   }
   return next;
-};
-
-const syncDebtFromEntry = (d, entry) => {
-  if (!has(entry.debtId)) return d;
-  const sync = (x) => withAccount({ ...x, amount: entry.amount, date: entry.date }, entry.accountId);
-  return {
-    ...d,
-    debts: d.debts.map((debt) => {
-      if (debt.id !== entry.debtId) return debt;
-      if (!has(entry.payId)) return sync(debt);
-      return { ...debt, payments: (debt.payments || []).map((p) => (p.id === entry.payId ? sync(p) : p)) };
-    })
-  };
 };
 
 const ordinal = (n) => {
@@ -391,13 +300,6 @@ const numericLock = (e) => {
   const el = e.currentTarget;
   const cleaned = cleanMoneyInput(el.value);
   if (cleaned !== el.value) el.value = cleaned;
-};
-const textLock = (e) => {
-  clearValidity(e);
-  const el = e.currentTarget;
-  const v = el.value;
-  const cleaned = v.replace(/[0-9]/g, '');
-  if (cleaned !== v) el.value = cleaned;
 };
 const overMax = (input, amount) => {
   if (!(amount > AMOUNT_MAX)) return false;
@@ -478,6 +380,7 @@ window.addEventListener('beforeinstallprompt', setInstallPrompt);
 window.addEventListener('appinstalled', () => setInstallPrompt(null));
 const IOS_NOT_INSTALLED = navigator.standalone === false;
 const INSTALL_HINT_KEY = 'stdynt_install_hint_off';
+const BACKUP_NUDGE_KEY = 'stdynt_backup_nudge';
 const readInstallHintOff = () => {
   try {
     return localStorage.getItem(INSTALL_HINT_KEY) === '1';
@@ -848,6 +751,8 @@ export default function App() {
   const [{ state: initialData, corrupted: initialCorrupted, dropped: initialDropped }] = useState(loadInitialData);
   const [data, setData] = useState(initialData);
   const [storageCorrupted, setStorageCorrupted] = useState(initialCorrupted);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [droppedSeen, setDroppedSeen] = useState(false);
   const [undo, setUndo] = useState(null);
   const undoTimerRef = useRef(null);
 
@@ -865,12 +770,8 @@ export default function App() {
   const [fabOpen, setFabOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [sheetKind, setSheetKind] = useState('expense');
-  const [notice, setNotice] = useState(
-    initialDropped > 0
-      ? `${initialDropped} saved ${initialDropped === 1 ? "entry couldn't be read and was" : "entries couldn't be read and were"} left out.`
-      : ''
-  );
-  const [noticeIsError, setNoticeIsError] = useState(initialDropped > 0);
+  const [notice, setNotice] = useState('');
+  const [noticeIsError, setNoticeIsError] = useState(false);
   const [pickedCat, setPickedCat] = useState(null);
   const [periodOffset, setPeriodOffset] = useState(0);
   const [subMenuId, setSubMenuId] = useState(null);
@@ -1031,8 +932,9 @@ export default function App() {
     if (storageCorrupted) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      setSaveFailed((f) => (f ? false : f));
     } catch {
-      say("Couldn't save. Changes may be lost when the app closes.", true);
+      setSaveFailed(true);
     }
   }, [data, storageCorrupted]);
 
@@ -1446,7 +1348,14 @@ export default function App() {
   });
   const totalMonthlyCommitted = spentMonthlyExpenses + subsPending;
   const monthAvailable = monthlyBudget + incomeMonthly + movedMonthly;
-  const percentMonthlyUsed = monthlyBudget > 0 ? (totalMonthlyCommitted / monthAvailable) * 100 : 0;
+  // monthAvailable can reach 0 when transfers move the whole budget to an
+  // account; dividing by it printed "NaN% used".
+  const percentMonthlyUsed =
+    monthlyBudget > 0 && monthAvailable > 0
+      ? (totalMonthlyCommitted / monthAvailable) * 100
+      : monthlyBudget > 0 && totalMonthlyCommitted > 0
+        ? 100
+        : 0;
   const remainingMonthly = monthAvailable - totalMonthlyCommitted;
   const alertThresh = Number(data.settings.alertThreshold) || 80;
   const isOverAlert = monthlyBudget > 0 && percentMonthlyUsed >= alertThresh;
@@ -1586,13 +1495,25 @@ export default function App() {
   const backupNotifiedRef = useRef(false);
   useEffect(() => {
     if (!backupDue || backupNotifiedRef.current || notice || undo) return;
+    let nudgedOn = '';
+    try {
+      nudgedOn = localStorage.getItem(BACKUP_NUDGE_KEY) || '';
+    } catch {
+      /* storage may be blocked */
+    }
+    if (nudgedOn === todayStr) return;
     backupNotifiedRef.current = true;
+    try {
+      localStorage.setItem(BACKUP_NUDGE_KEY, todayStr);
+    } catch {
+      /* storage may be blocked */
+    }
     say(
       lastBackup
         ? `Time for your weekly backup. Last one was ${stampDate(lastBackup).toLowerCase().replace(/^0/, '')}.`
         : 'No backup yet. Back one up from Settings.'
     );
-  }, [backupDue, notice, undo, lastBackup]);
+  }, [backupDue, notice, undo, lastBackup, todayStr]);
 
   const owed = data.debts.filter((d) => d.type === 'i_owe');
   const owedToMe = data.debts.filter((d) => d.type !== 'i_owe');
@@ -2300,8 +2221,12 @@ export default function App() {
       hasAccounts ? readAccountId(e.target.elements.accountId) : sub.accountId
     );
     if (fields.billingDay !== sub.billingDay && isDateStr(sub.lastLogged) && sub.lastLogged.slice(0, 7) === todayStr.slice(0, 7)) {
+      // Move lastLogged onto the new billing day, but only when that day has
+      // already passed this month: a later day is still an unpaid bill.
       const t = parseDate(todayStr);
-      after.lastLogged = toDateStr(new Date(t.getFullYear(), t.getMonth() + 1, 0));
+      const day = Math.min(Number(fields.billingDay) || 1, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate());
+      const due = toDateStr(new Date(t.getFullYear(), t.getMonth(), day));
+      if (due <= todayStr && due > sub.lastLogged) after.lastLogged = due;
     }
     setRowEdit(null);
     replaceWithUndo('subscriptions', sub, after, `Saved ${fields.name}.`);
@@ -3181,6 +3106,16 @@ export default function App() {
       .finally(() => setFileBusy(null));
   };
 
+  const saveUnreadable = () => {
+    let raw = null;
+    try {
+      raw = localStorage.getItem(UNREADABLE_KEY);
+    } catch {
+    }
+    if (!raw) return say('That copy is gone.', true);
+    download(raw, 'application/json', `stdynt-unreadable-${todayStr}.json`);
+  };
+
   const [ask, setAsk] = useState(null);
   const askRef = useRef(null);
   const [loanKind, setLoanKind] = useState('i_owe');
@@ -3285,6 +3220,11 @@ export default function App() {
 
       const before = data;
       const apply = () => {
+        // Keep the save this replaces: the undo toast is only on screen for 5s.
+        try {
+          localStorage.setItem(`${STORAGE_KEY}_preimport`, JSON.stringify(before));
+        } catch {
+        }
         setData((d) => ({
           ...lists,
           categories: normalizeCategories(parsed.categories, lists.expenses),
@@ -3389,7 +3329,10 @@ export default function App() {
   const renderDonut = () => {
     const radius = 62;
     const circum = 2 * Math.PI * radius;
-    const gap = pieEntries.length > 1 ? 2.5 : 0;
+    // The inks all clear 6:1 on the panel, so no two can differ by more than
+    // 2.24:1 and hue alone is a weak separator. The gap, not the hue, is what
+    // draws the boundary between slices (DESIGN.md, Categories view).
+    const gap = pieEntries.length > 1 ? 3.5 : 0;
     const ringR = 84;
     const ringScale = ringR / radius;
     let ring = null;
@@ -3693,7 +3636,7 @@ export default function App() {
           <form className="row-edit" onSubmit={(e) => saveDebt(e, debt)}>
             <label className="field grow">
               <span>{iOwe ? 'Who or what' : 'Who'}</span>
-              <input name="person" type="text" defaultValue={debt.person} maxLength={NAME_MAX} required onInput={textLock} />
+              <input name="person" type="text" defaultValue={debt.person} maxLength={NAME_MAX} required onInput={clearValidity} />
             </label>
             <label className="field amount">
               <span>Total</span>
@@ -3744,6 +3687,40 @@ export default function App() {
         backLabel={`Back to ${MONEY_VIEWS.find((v) => v.id === lastMoneyViewRef.current)?.label || 'Today'}`}
         fab={fab}
       >
+        {saveFailed && !storageCorrupted && (
+          <div className="slip over storage-slip" role="alert">
+            <TriangleAlert size={18} strokeWidth={2.25} aria-hidden="true" />
+            <div className="slip-body">
+              <p>Changes can't be saved on this device, so they'll be lost when the app closes. Save a copy now.</p>
+              <div className="slip-actions">
+                <button type="button" className="btn outline" onClick={exportJSON}>
+                  <Download size={16} strokeWidth={2} aria-hidden="true" /> Save a copy
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {initialDropped > 0 && !droppedSeen && !storageCorrupted && (
+          <div className="slip warn storage-slip" role="alert">
+            <TriangleAlert size={18} strokeWidth={2.25} aria-hidden="true" />
+            <div className="slip-body">
+              <p>
+                {initialDropped} saved {initialDropped === 1 ? "entry couldn't" : "entries couldn't"} be read and{' '}
+                {initialDropped === 1 ? 'was' : 'were'} left out.
+              </p>
+              <div className="slip-actions">
+                <button type="button" className="btn outline" onClick={saveUnreadable}>
+                  <Download size={16} strokeWidth={2} aria-hidden="true" /> Save the unreadable copy
+                </button>
+                <button type="button" className="btn" onClick={() => setDroppedSeen(true)}>
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {storageCorrupted && (
           <div className="slip over storage-slip" role="alert">
             <TriangleAlert size={18} strokeWidth={2.25} aria-hidden="true" />
@@ -4411,7 +4388,7 @@ export default function App() {
                             <form className="row-edit" onSubmit={(e) => saveSub(e, sub)}>
                               <label className="field grow">
                                 <span>Service</span>
-                                <input name="name" type="text" defaultValue={sub.name} maxLength={NAME_MAX} required onInput={textLock} />
+                                <input name="name" type="text" defaultValue={sub.name} maxLength={NAME_MAX} required onInput={clearValidity} />
                               </label>
                               <label className="field amount">
                                 <span>Per month</span>
@@ -4652,7 +4629,7 @@ export default function App() {
                         <p className="subs-edit-title">Edit {editingSub.name}</p>
                         <label className="field grow">
                           <span>Service</span>
-                          <input name="name" type="text" defaultValue={editingSub.name} maxLength={NAME_MAX} required onInput={textLock} />
+                          <input name="name" type="text" defaultValue={editingSub.name} maxLength={NAME_MAX} required onInput={clearValidity} />
                         </label>
                         <label className="field amount">
                           <span>Per month</span>
@@ -5190,7 +5167,7 @@ export default function App() {
                                   maxLength={NAME_MAX}
                                   required
                                   autoFocus
-                                  onInput={textLock}
+                                  onInput={clearValidity}
                                 />
                               </label>
                             )}
@@ -5312,6 +5289,7 @@ export default function App() {
                   </ul>
                 </div>
               )}
+              {hasAccounts && (
               <div className="transfers">
                 <div className="card-title-row">
                   <h2>Transfers</h2>
@@ -5399,6 +5377,7 @@ export default function App() {
                       </button>
                     )}
               </div>
+              )}
               <div className="goals">
                 <div className="card-title-row">
                   <h2>Savings goals</h2>
@@ -5461,7 +5440,7 @@ export default function App() {
                                 <form className="row-edit" onSubmit={(e) => saveGoal(e, goal)}>
                                   <label className="field grow">
                                     <span>Goal</span>
-                                    <input name="name" type="text" defaultValue={goal.name} maxLength={NAME_MAX} required autoFocus onInput={textLock} />
+                                    <input name="name" type="text" defaultValue={goal.name} maxLength={NAME_MAX} required autoFocus onInput={clearValidity} />
                                   </label>
                                   <label className="field amount">
                                     <span>Target</span>
@@ -5708,7 +5687,7 @@ export default function App() {
                           defaultValue={cat.name}
                           maxLength={CATEGORY_NAME_MAX}
                           aria-label={`Rename ${cat.name}`}
-                          onInput={textLock}
+                          onInput={clearValidity}
                           onBlur={(e) => renameCategory(cat, e.target)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') e.currentTarget.blur();
@@ -5771,7 +5750,7 @@ export default function App() {
                 <form onSubmit={handleAddCategory} className="add-form">
                   <label className="field grow">
                     <span>New category</span>
-                    <input name="catName" type="text" placeholder={categoryExample} maxLength={CATEGORY_NAME_MAX} required onInput={textLock} />
+                    <input name="catName" type="text" placeholder={categoryExample} maxLength={CATEGORY_NAME_MAX} required onInput={clearValidity} />
                   </label>
                   <button type="submit" className="btn ink">Add</button>
                 </form>
@@ -6142,7 +6121,7 @@ export default function App() {
             </fieldset>
             <label className="field grow">
               <span>Service</span>
-              <input name="name" type="text" maxLength={NAME_MAX} required autoFocus onInput={textLock} />
+              <input name="name" type="text" maxLength={NAME_MAX} required autoFocus onInput={clearValidity} />
             </label>
             <label className="field amount">
               <span>Per month</span>
@@ -6186,7 +6165,7 @@ export default function App() {
             </fieldset>
             <label className="field grow">
               <span>{loanKind === 'installment' ? 'What' : 'Who'}</span>
-              <input name="person" type="text" maxLength={NAME_MAX} required autoFocus onInput={textLock} />
+              <input name="person" type="text" maxLength={NAME_MAX} required autoFocus onInput={clearValidity} />
             </label>
             <label className="field amount">
               <span>{loanKind === 'installment' ? 'Total' : 'Amount'}</span>
@@ -6259,7 +6238,7 @@ export default function App() {
                   maxLength={NAME_MAX}
                   required
                   autoFocus
-                  onInput={textLock}
+                  onInput={clearValidity}
                 />
               </label>
             )}
@@ -6324,7 +6303,7 @@ export default function App() {
           <form id="add-goal" onSubmit={handleAddGoal} className="add-form">
             <label className="field grow">
               <span>Goal</span>
-              <input name="name" type="text" maxLength={NAME_MAX} required autoFocus onInput={textLock} />
+              <input name="name" type="text" maxLength={NAME_MAX} required autoFocus onInput={clearValidity} />
             </label>
             <label className="field big-amount">
               <span>Target</span>

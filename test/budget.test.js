@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeBudget, foldDelta, cashOnlyBaseFix, suggestDaily } from '../src/budget.js';
+import { computeBudget, foldDelta, cashOnlyBaseFix, suggestDaily, dueBillingDates } from '../src/budget.js';
 import { sanitizeData } from '../src/sanitize.js';
 
 const todayStr = '2026-11-23';
@@ -127,4 +127,25 @@ test('suggestDaily spreads an allowance over the days left, in whole money', () 
   assert.equal(suggestDaily(0, 30), 0);
   assert.equal(suggestDaily(600, 0), 0);
   assert.equal(suggestDaily(-10, 3), 0);
+});
+
+test('a subscription logs only the billing days after its last one', () => {
+  const sub = { since: '2026-01-05', billingDay: 5, lastLogged: '2026-10-05' };
+  assert.deepEqual(dueBillingDates(sub, '2026-11-12'), ['2026-11-05']);
+  assert.deepEqual(dueBillingDates({ ...sub, lastLogged: '2026-11-05' }, '2026-11-12'), []);
+});
+
+test('changing the billing day to a later one keeps the coming bill', () => {
+  const sub = { since: '2026-01-05', billingDay: 25, lastLogged: '2026-11-05' };
+  assert.deepEqual(dueBillingDates(sub, '2026-11-12'), []);
+  assert.deepEqual(dueBillingDates(sub, '2026-11-25'), ['2026-11-25']);
+});
+
+test('an old carry window still yields a carried total but a bounded history list', () => {
+  const settings = { dailyBudget: 10, dailyRolloverStartDate: '2020-01-01', rolloverBase: 0, monthStartDay: 1 };
+  const budget = computeBudget({ settings, expenses: [], income: [], todayStr: '2026-11-10' });
+  const days = Math.round((Date.parse('2026-11-10') - Date.parse('2020-01-01')) / 86400000);
+  assert.equal(budget.rolloverCarryover, days * 10);
+  assert.equal(budget.dayRows.length, 60);
+  assert.equal(budget.dayRows[0].date, '2026-11-09');
 });

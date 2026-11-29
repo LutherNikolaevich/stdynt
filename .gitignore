@@ -6,4 +6,4 @@ docs/
 .freebuff/
 
 .DS_Store
-*.md
+freebuff-chat-*.md

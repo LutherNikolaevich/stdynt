@@ -28,6 +28,8 @@ export const isDateStr = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.t
 
 const daysInMonth = (y, m0) => new Date(y, m0 + 1, 0).getDate();
 
+const HISTORY_DAY_ROWS = 60;
+
 export const clampStartDay = (v) => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(28, Math.max(1, n)) : 1;
@@ -111,9 +113,13 @@ export function computeBudget({ settings, expenses, income, todayStr }) {
   const dayRows = [];
   let carry = base;
   if (hasDaily) {
+    // shortcut: history renders the last week plus the base row, so older days
+    // only feed the carry. Rebuild the rows when history shows more.
+    const windowStart = daysBetween(start, todayStr) > HISTORY_DAY_ROWS ? addDays(todayStr, -HISTORY_DAY_ROWS) : start;
     for (let ds = start; ds < todayStr; ds = addDays(ds, 1)) {
       const spent = spentBy.get(ds) || 0;
       carry += dailyOn(ds) - spent + (earnedBy.get(ds) || 0);
+      if (ds < windowStart) continue;
       dayRows.push({
         date: ds,
         spent,
