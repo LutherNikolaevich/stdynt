@@ -5,10 +5,8 @@ import {
   ChartPie,
   Repeat,
   HandCoins,
-  Settings,
   Plus,
   X,
-  ArrowLeft,
   Download,
   Upload,
   TriangleAlert,
@@ -16,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
+  MoreHorizontal,
   Wallet,
   ArrowRight,
   ArrowLeftRight,
@@ -56,6 +55,7 @@ import {
   parseAmount,
   suggestDaily,
   dueBillingDates,
+  nextBillDate,
   loanEntry,
   loanRemaining,
   startSubscription,
@@ -78,6 +78,7 @@ import {
   syncDebtFromEntry
 } from './logic.js';
 import { ConsentCard } from './ConsentBanner.jsx';
+import Shell from './Shell.jsx';
 
 // The liquid canvas is an enhancement over the CSS level, so it loads as its
 // own chunk and starts after the first screen is already up.
@@ -268,6 +269,24 @@ const ordinal = (n) => {
 
 const shortDay = (ds) => parseDate(ds).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
+const serviceInitials = (name) => {
+  const words = String(name || '')
+    .replace(/[^\p{L}\p{N} ]/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return '•';
+  return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
+};
+
+const logoHue = (name) => {
+  let h = 0;
+  for (const ch of String(name || '')) h = (h * 31 + (ch.codePointAt(0) || 0)) % 360;
+  return h;
+};
+
+const SUB_SORT_KEYS = ['service', 'day', 'next', 'account', 'monthly', 'annual'];
+
 const INCOME_FILTER = '\u0000income';
 
 const rejectField = (input, message) => {
@@ -440,7 +459,40 @@ function Fold({ id, label, open, onToggle, summary, className = '' }) {
   );
 }
 
-const isWideScreen = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 1000px)').matches;
+// Tracks a media query so a layout can swap when the viewport crosses it, not
+// only on the next render.
+const useMediaMatch = (query) => {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mql = window.matchMedia?.(query);
+    if (!mql) return undefined;
+    const onChange = () => setMatch(mql.matches);
+    onChange();
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, [query]);
+  return match;
+};
+
+const useWideScreen = () => useMediaMatch('(min-width: 1000px)');
+
+// A scroll region that sits below other content has to stop at the fold, and
+// only the layout knows where it starts. Writing that offset as a custom
+// property lets CSS size it to the rest of the window.
+const useFoldOffset = (el) => {
+  useEffect(() => {
+    if (!el) return undefined;
+    const apply = () => {
+      el.style.setProperty('--fold-top', `${Math.round(el.getBoundingClientRect().top + window.scrollY)}px`);
+    };
+    const frame = requestAnimationFrame(apply);
+    window.addEventListener('resize', apply);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', apply);
+    };
+  }, [el]);
+};
 
 const STAMP_MAX_CHARS = 13;
 
@@ -537,9 +589,46 @@ function MoneyFit({ parts, sym, className = '' }) {
 
 const Money = ({ value, sym, sign }) => <MoneyFit sym={sym} parts={[{ value, sign }]} />;
 
-const Mark = ({ dir }) => (
-  <span className="u-mark" aria-hidden="true">{dir === 'out' ? '→' : dir === 'in' ? '←' : dir > 0 ? '▲' : '▼'}</span>
-);
+// A scroll region that is only partly visible needs a cue, and macOS draws no
+// scrollbar until the wheel turns. This rail tracks the region's real scroll
+// position and stays out of the way when the platform draws a bar itself, so a
+// cut list always reads as scrollable rather than broken.
+function ScrollRail({ target }) {
+  const [rail, setRail] = useState(null);
+  useEffect(() => {
+    const el = target;
+    if (!el) return undefined;
+    const update = () => {
+      // A classic (non-overlay) scrollbar is already a visible cue.
+      if (el.offsetWidth - el.clientWidth > 0) {
+        setRail(null);
+        return;
+      }
+      const max = el.scrollHeight - el.clientHeight;
+      if (max <= 1) {
+        setRail(null);
+        return;
+      }
+      const height = Math.max(14, Math.round((el.clientHeight / el.scrollHeight) * 100));
+      const top = Math.round((el.scrollTop / max) * (100 - height));
+      setRail({ height, top });
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro?.disconnect();
+    };
+  }, [target]);
+  if (!rail) return null;
+  return (
+    <span className="scroll-rail" aria-hidden="true">
+      <span className="scroll-thumb" style={{ height: `${rail.height}%`, top: `${rail.top}%` }} />
+    </span>
+  );
+}
 
 const PLAN_FREQUENCY_LABELS = { weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly', custom: 'Custom' };
 
@@ -685,10 +774,28 @@ export default function App() {
   const [noticeIsError, setNoticeIsError] = useState(false);
   const [pickedCat, setPickedCat] = useState(null);
   const [periodOffset, setPeriodOffset] = useState(0);
+  const [subMenuId, setSubMenuId] = useState(null);
   useEffect(() => {
     if (view !== 'categories') setPeriodOffset(0);
     setFabOpen(false);
+    setSubMenuId(null);
   }, [view]);
+
+  useEffect(() => {
+    if (subMenuId === null) return;
+    const onDown = (e) => {
+      if (!e.target.closest?.('.subs-actions')) setSubMenuId(null);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setSubMenuId(null);
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [subMenuId]);
   const [hoverCat, setHoverCat] = useState(null);
   const [focusCat, setFocusCat] = useState(null);
   const sheetRef = useRef(null);
@@ -704,6 +811,15 @@ export default function App() {
   const [settingsFormKey, setSettingsFormKey] = useState(0);
   const [historyNearRef, historyNear] = useNearViewport();
   const [trendNearRef, trendNear] = useNearViewport();
+  const [catScrollEl, setCatScrollEl] = useState(null);
+  const [loanScrollEl, setLoanScrollEl] = useState(null);
+  const [subsScrollEl, setSubsScrollEl] = useState(null);
+  const [historyScrollEl, setHistoryScrollEl] = useState(null);
+  const [accountsScrollEl, setAccountsScrollEl] = useState(null);
+  useFoldOffset(historyScrollEl);
+  // The History table needs the full-width panel, which starts at the one-shell
+  // breakpoint; below it the panel is a narrow column and keeps its list.
+  const tableLayout = useMediaMatch('(min-width: 1280px)');
 
   // The liquid canvas is an enhancement: let the first screen paint its level
   // from CSS first, then fetch and start the canvas when the browser is idle.
@@ -719,7 +835,11 @@ export default function App() {
   }, []);
   const [catMove, setCatMove] = useState(null);
   const [rowEdit, setRowEdit] = useState(null);
+  const [acctMenu, setAcctMenu] = useState(null);
   const [loanFilter, setLoanFilter] = useState('all');
+  const [loanSort, setLoanSort] = useState({ key: 'due', dir: 'asc' });
+  const [subSort, setSubSort] = useState({ key: 'next', dir: 'asc' });
+  const [subTotalMode, setSubTotalMode] = useState('mo');
   const [payEdit, setPayEdit] = useState(null);
   const [openGoal, setOpenGoal] = useState(null);
   const [goalEditId, setGoalEditId] = useState(null);
@@ -1072,6 +1192,10 @@ export default function App() {
   );
   const balanceOf = (acc) => balances.get(acc.id) ?? 0;
   const sumBalances = (type) => round2(accounts.reduce((s, a) => s + (type && a.type !== type ? 0 : balanceOf(a)), 0));
+  const overdraftAccounts = accounts.filter((a) => balanceOf(a) < 0);
+  const deficitTotal = round2(overdraftAccounts.reduce((s, a) => s + balanceOf(a), 0));
+  const beforeDeficit = round2(sumBalances() - deficitTotal);
+  const grossBalances = round2(accounts.reduce((s, a) => s + Math.abs(balanceOf(a)), 0));
   const defaultAccountId =
     data.prefs.lastAccount === 'none' ? null : (accountOf(data.prefs.lastAccount) || accounts[0])?.id ?? null;
   const readAccountId = (control) => {
@@ -1166,7 +1290,50 @@ export default function App() {
 
   const monthlyExpenses = data.expenses.filter(inPeriod);
   const subLoggedThisPeriod = (sub) => paidBeforeTracking(sub, period) || monthlyExpenses.some((e) => e.subId === sub.id);
-  const subsMonthly = data.subscriptions.reduce((s, sub) => s + Number(sub.cost || 0), 0);
+  const activeSubs = data.subscriptions.filter((sub) => !sub.paused);
+  const subsMonthly = activeSubs.reduce((s, sub) => s + Number(sub.cost || 0), 0);
+  const subsAnnual = round2(subsMonthly * 12);
+  const subRows = data.subscriptions.map((sub) => {
+    const next = nextBillDate(sub, todayStr);
+    return { sub, next, days: next ? daysBetween(todayStr, next) : null };
+  });
+  const subSorters = {
+    service: (r) => r.sub.name.toLowerCase(),
+    day: (r) => Math.round(Number(r.sub.billingDay)) || 99,
+    next: (r) => r.next || '9999-12-31',
+    account: (r) => (accountLabel(r.sub.accountId) || 'Cash').toLowerCase(),
+    monthly: (r) => Number(r.sub.cost) || 0,
+    annual: (r) => (Number(r.sub.cost) || 0) * 12
+  };
+  const subSorted = [...subRows].sort((a, b) => {
+    const av = subSorters[subSort.key](a);
+    const bv = subSorters[subSort.key](b);
+    const cmp = typeof av === 'string' ? av.localeCompare(bv) : av - bv;
+    return (subSort.dir === 'asc' ? cmp : -cmp) || a.sub.name.localeCompare(b.sub.name);
+  });
+  const toggleSubSort = (key) =>
+    setSubSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
+  const nextSub = subRows.filter((r) => r.next).sort((a, b) => a.next.localeCompare(b.next))[0];
+  const upcomingBills = [];
+  for (const sub of activeSubs) {
+    const day = Math.round(Number(sub.billingDay));
+    if (!(day >= 1 && day <= 31)) continue;
+    const start = parseDate(todayStr);
+    for (let m = 0; m < 2; m++) {
+      const month = new Date(start.getFullYear(), start.getMonth() + m, 1);
+      const dim = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+      const date = toDateStr(new Date(month.getFullYear(), month.getMonth(), Math.min(day, dim)));
+      if (date >= todayStr && date <= addDays(todayStr, 30)) {
+        upcomingBills.push({ sub, date, days: daysBetween(todayStr, date) });
+      }
+    }
+  }
+  upcomingBills.sort((a, b) => a.date.localeCompare(b.date) || a.sub.name.localeCompare(b.sub.name));
+  const upcomingTotal = upcomingBills.reduce((s, b) => s + Number(b.sub.cost || 0), 0);
+  const editingSub =
+    rowEdit?.list === 'subscriptions' ? data.subscriptions.find((s) => s.id === rowEdit.id) || null : null;
+  const billInLabel = (days) =>
+    days === 0 ? 'Due today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
   const {
     spent: spentMonthlyExpenses,
     earned: incomeMonthly,
@@ -1266,19 +1433,23 @@ export default function App() {
     });
   };
 
+  // Both sorts group into days, because the desktop table is always a day
+  // table. The Map keeps the order of first appearance: newest day first for
+  // "By date", and the day of the most recently added entry first for
+  // "Recently added".
   const historyDays = [];
-  if (historySort === 'date') {
-    for (const e of historyEntries) {
-      const date = e.date || todayStr;
-      let day = historyDays[historyDays.length - 1];
-      if (!day || day.date !== date) {
-        day = { date, entries: [], spent: 0, earned: 0 };
-        historyDays.push(day);
-      }
-      day.entries.push(e);
-      if (e.kind === 'income') day.earned += Number(e.amount) || 0;
-      else day.spent += Number(e.amount) || 0;
+  const dayByDate = new Map();
+  for (const e of historyEntries) {
+    const date = e.date || todayStr;
+    let day = dayByDate.get(date);
+    if (!day) {
+      day = { date, entries: [], spent: 0, earned: 0 };
+      dayByDate.set(date, day);
+      historyDays.push(day);
     }
+    day.entries.push(e);
+    if (e.kind === 'income') day.earned += Number(e.amount) || 0;
+    else day.spent += Number(e.amount) || 0;
   }
   const historyDaysShown = historySort === 'date' ? historyDays.slice(0, historyPages * HISTORY_DAYS_STEP) : [];
   const historyRowsShown = historySort === 'date' ? [] : historyEntries.slice(0, historyPages * HISTORY_ROWS_STEP);
@@ -1286,6 +1457,13 @@ export default function App() {
   const dayWindow = useWindowedRows(historyDaysShown.length, { resetKey: `d:${historyWindowKey}` });
   const rowWindow = useWindowedRows(historyRowsShown.length, { resetKey: `r:${historyWindowKey}` });
   const dayOpen = (date) => historyFiltered !== dayToggles.has(date);
+  // The desktop table windows whole days: each day is one `<tbody>`, so an
+  // expanded day contributes its entries to that day's measured height. Opening
+  // a day does not reset the window, so the row under the pointer stays put;
+  // the next scroll pass remeasures the taller day.
+  const tableWindow = useWindowedRows(historyDays.length, {
+    resetKey: `t:${historyWindowKey}`
+  });
   const toggleDay = (date) =>
     setDayToggles((s) => {
       const next = new Set(s);
@@ -1293,6 +1471,21 @@ export default function App() {
       else next.add(date);
       return next;
     });
+  // Up/Down move between mounted day rows, Enter (or Space) expands one.
+  const onHistoryRowKey = (e, date) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleDay(date);
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const rows = [...(e.currentTarget.closest('table')?.querySelectorAll('tbody > tr.ht-row') || [])];
+    const at = rows.indexOf(e.currentTarget);
+    const next = rows[at + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  };
 
   const hasAnyEntries =
     data.expenses.length + data.income.length + data.subscriptions.length + data.debts.length + accounts.length > 0;
@@ -1337,6 +1530,54 @@ export default function App() {
   };
   const shownLoans = loanRows.filter(
     ({ sum }) => loanFilter === 'all' || (loanFilter === 'active' ? sum.status !== 'paid' : sum.status === loanFilter)
+  );
+  const loanName = (debt) => (debt.note || '').trim() || debt.person;
+  const activeLoans = loanRows.filter(({ sum }) => sum.status !== 'paid');
+  const sortedLoans = [...shownLoans].sort((a, b) => {
+    const sign = loanSort.dir === 'asc' ? 1 : -1;
+    const value = ({ debt, sum }) =>
+      loanSort.key === 'balance' ? sum.remaining : loanSort.key === 'progress' ? sum.progress : sum.nextDue || '9999-12-31';
+    const av = value(a);
+    const bv = value(b);
+    if (av === bv) return loanName(a.debt).localeCompare(loanName(b.debt));
+    return av < bv ? -sign : sign;
+  });
+  const shownOwed = round2(
+    sortedLoans.filter(({ debt }) => debt.type === 'i_owe').reduce((s, { sum }) => s + sum.remaining, 0)
+  );
+  const shownOwedToMe = round2(
+    sortedLoans.reduce((s, { sum }) => s + sum.remaining, 0) - shownOwed
+  );
+  const toggleLoanSort = (key) =>
+    setLoanSort((s) => ({ key, dir: s.key === key ? (s.dir === 'asc' ? 'desc' : 'asc') : key === 'due' ? 'asc' : 'desc' }));
+  const loanSortHeader = (key, label) => {
+    const active = loanSort.key === key;
+    return (
+      <th scope="col" aria-sort={active ? (loanSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" className={`loan-th-sort ${active ? 'is-active' : ''}`} onClick={() => toggleLoanSort(key)}>
+          {label}
+          <span className="loan-th-arrow" aria-hidden="true">
+            {active ? (loanSort.dir === 'asc' ? '↑' : '↓') : '↕'}
+          </span>
+        </button>
+      </th>
+    );
+  };
+  const loanAggregate = activeLoans.reduce(
+    (acc, { debt, sum }) => ({ total: acc.total + (Number(debt.amount) || 0), paid: acc.paid + sum.paid }),
+    { total: 0, paid: 0 }
+  );
+  const loanPayoffPct = loanAggregate.total > 0 ? Math.round((loanAggregate.paid / loanAggregate.total) * 100) : 0;
+  const duesTimeline = activeLoans
+    .flatMap(({ debt, sum }) =>
+      sum.schedule
+        .filter((r) => r.status !== 'paid' && r.due)
+        .map((r) => ({ due: r.due, amount: Math.round((r.amount - r.paid) * 100) / 100, name: loanName(debt), id: debt.id }))
+    )
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const upcomingDues = duesTimeline.slice(0, 6);
+  const duesThisMonth = round2(
+    duesTimeline.filter((d) => d.due.slice(0, 7) === todayStr.slice(0, 7)).reduce((s, d) => s + d.amount, 0)
   );
 
   const sheetCategories =
@@ -1758,6 +1999,42 @@ export default function App() {
     );
   };
 
+  // The desktop table's expanded entry: every field the row carries — time,
+  // note, category, account and amount — on one line.
+  const renderHistoryEntry = (exp) => {
+    const isIncome = exp.kind === 'income';
+    const meta = [exp.note ? (isIncome ? 'Income' : exp.category) : '', accountLabel(exp.accountId), parseEntryClock(exp)]
+      .filter(Boolean)
+      .join(' · ');
+    return (
+      <li key={exp.id} className="list-row ht-entry" data-row={exp.id}>
+        <button
+          type="button"
+          className="row-open"
+          onClick={() => openSheet(exp)}
+          aria-label={`Edit ${entryLabel(exp)}, ${entryAmount(exp)}`}
+        >
+          <span
+            className={`cat-dot ${isIncome ? 'income-dot' : ''}`}
+            style={isIncome ? undefined : { background: colorOf(exp.category) }}
+          />
+          <span className="list-main">
+            <span>{entryLabel(exp)}</span>
+            {meta && <small>{meta}</small>}
+          </span>
+          <span className={`num amt ${isIncome ? 'day-in' : ''}`}>{entryAmount(exp)}</span>
+        </button>
+        <button
+          className="row-del"
+          onClick={() => deleteExpense(exp)}
+          aria-label={`Delete ${entryLabel(exp)}, ${entryAmount(exp)}`}
+        >
+          <X size={16} strokeWidth={2.25} />
+        </button>
+      </li>
+    );
+  };
+
   const nameTaken = (name, exceptId) =>
     categories.some((c) => c.id !== exceptId && c.name.toLowerCase() === name.toLowerCase());
 
@@ -1955,9 +2232,25 @@ export default function App() {
     replaceWithUndo('subscriptions', sub, after, `Saved ${fields.name}.`);
   };
 
+  const toggleSubPaused = (sub) => {
+    const pausing = !sub.paused;
+    const after = pausing
+      ? { ...sub, paused: true }
+      : { ...sub, paused: false, lastLogged: todayStr };
+    setSubMenuId(null);
+    replaceWithUndo(
+      'subscriptions',
+      sub,
+      after,
+      pausing ? `Paused ${sub.name}. It won't bill until you resume.` : `Resumed ${sub.name} from its next billing day.`
+    );
+  };
+
   useEffect(() => {
     if (storageCorrupted) return;
-    const dueNames = data.subscriptions.filter((s) => dueBillingDates(s, todayStr).length > 0).map((s) => s.name);
+    const dueNames = data.subscriptions
+      .filter((s) => !s.paused && dueBillingDates(s, todayStr).length > 0)
+      .map((s) => s.name);
     if (dueNames.length === 0) return;
     const firstId = Date.now();
     setData((d) => {
@@ -1966,6 +2259,7 @@ export default function App() {
       let i = 0;
       const lastBySub = new Map();
       for (const sub of d.subscriptions) {
+        if (sub.paused) continue;
         const dates = dueBillingDates(sub, todayStr);
         if (dates.length === 0) continue;
         for (const date of dates) {
@@ -3119,7 +3413,7 @@ export default function App() {
 
   const isSettings = view === 'settings';
   const earlierOpen = data.prefs.earlierOpen ?? false;
-  const wide = isWideScreen();
+  const wide = useWideScreen();
   const budgetMoreOpen = data.prefs.budgetMoreOpen ?? wide;
   const historyToolsOpen = data.prefs.historyToolsOpen ?? false;
   const historyToolsOn = historyCat !== '' || historySort !== 'date';
@@ -3135,136 +3429,264 @@ export default function App() {
   })();
   const TRANSFERS_SHOWN = 5;
   const accountSplit =
-    accounts.length > 2 && accounts.some((a) => a.type === 'ewallet') && accounts.some((a) => a.type !== 'ewallet');
+    accounts.length > 1 && accounts.some((a) => a.type === 'ewallet') && accounts.some((a) => a.type !== 'ewallet');
   const fabTarget = ADD_FORMS[view];
+
+  const fab = fabTarget ? (
+    fabTarget[0] === 'add-accounts' ? (
+      <>
+        {fabOpen && (
+          <div className="fab-actions">
+            <button
+              type="button"
+              className="fab-action"
+              onClick={() => {
+                setFabOpen(false);
+                openAddSheet('account');
+              }}
+              aria-label="Add account"
+            >
+              <Wallet size={20} strokeWidth={2} aria-hidden="true" />
+              <span>Add account</span>
+            </button>
+            <button
+              type="button"
+              className="fab-action"
+              onClick={() => {
+                setFabOpen(false);
+                openAddSheet('transfer');
+              }}
+              aria-label="Transfer money"
+            >
+              <ArrowLeftRight size={20} strokeWidth={2} aria-hidden="true" />
+              <span>Transfer</span>
+            </button>
+            <button
+              type="button"
+              className="fab-action"
+              onClick={() => {
+                setFabOpen(false);
+                openAddSheet('goal');
+              }}
+              aria-label="New savings goal"
+            >
+              <PiggyBank size={20} strokeWidth={2} aria-hidden="true" />
+              <span>Savings goals</span>
+            </button>
+          </div>
+        )}
+        <button
+          className="fab compact"
+          onClick={() => setFabOpen((o) => !o)}
+          aria-label={fabOpen ? 'Close add menu' : fabTarget[1]}
+          aria-expanded={fabOpen}
+          aria-keyshortcuts="N"
+        >
+          {fabOpen ? (
+            <X size={22} strokeWidth={2.5} aria-hidden="true" />
+          ) : (
+            <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
+          )}
+          {!fabOpen && <kbd className="nav-kbd" aria-hidden="true">N</kbd>}
+        </button>
+      </>
+    ) : (
+      <button
+        className="fab compact"
+        onClick={() => (view === 'today' ? openSheet() : openAddSheet())}
+        aria-label={fabTarget[1]}
+        aria-keyshortcuts="N"
+      >
+        <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
+        <kbd className="nav-kbd" aria-hidden="true">N</kbd>
+      </button>
+    )
+  ) : null;
+
+  const dueLabel = (ds) => (ds.slice(0, 4) === todayStr.slice(0, 4) ? shortDay(ds) : `${shortDay(ds)} ${ds.slice(0, 4)}`);
+
+  // Shared by the phone cards and the desktop table: one loan's detail panel.
+  const loanPanel = (debt, sum) => {
+    const left = sum.remaining;
+    const payments = Array.isArray(debt.payments) ? debt.payments : [];
+    const iOwe = debt.type === 'i_owe';
+    const plan = debt.installment || null;
+    const paidUp = sum.status === 'paid';
+    const panelId = `loan-${debt.id}`;
+    const schedAll = !!loanMore[`${debt.id}:sched`];
+    const payAll = !!loanMore[`${debt.id}:pay`];
+    const editOpen = !!loanMore[`${debt.id}:edit`];
+    const firstOpen = sum.schedule.findIndex((r) => r.status !== 'paid');
+    const schedStart = firstOpen === -1 ? Math.max(0, sum.schedule.length - 4) : Math.max(0, firstOpen - 1);
+    const schedRows = schedAll || sum.schedule.length <= 4 ? sum.schedule : sum.schedule.slice(schedStart, schedStart + 4);
+    const payRows = payAll || payments.length <= 3 ? payments : payments.slice(-3);
+    const rowNote = (r) =>
+      r.status === 'paid'
+        ? 'Paid'
+        : [
+            r.status === 'partial' && `${fmt(r.paid)} paid`,
+            r.due && r.due < todayStr ? 'Overdue' : r.due === todayStr ? 'Due today' : r.status === 'unpaid' && 'Not paid'
+          ]
+            .filter(Boolean)
+            .join(' · ');
+    return (
+      <div className="loan-panel" id={panelId}>
+        {!paidUp && (
+          <form key={`${left}-${rowEdit?.pay ? 'pay' : 'open'}`} className="row-edit pay-form" onSubmit={(e) => recordPayment(e, debt)}>
+            <label className="field grow">
+              <span>{iOwe ? (plan ? 'You paid' : 'You paid back') : `${debt.person} paid back`}</span>
+              <input name="paid" type="text" inputMode="decimal" defaultValue={plan ? sum.nextAmount : undefined} placeholder={zeroDecimal ? '0' : '0.00'} autoComplete="off" required autoFocus={!!rowEdit?.pay} onInput={numericLock} />
+            </label>
+            <label className="field date">
+              <span>On</span>
+              <input name="date" type="date" defaultValue={todayStr} max={todayStr} />
+            </label>
+            <label className="field grow">
+              <span>Note</span>
+              <input name="note" type="text" placeholder="Optional" autoComplete="off" maxLength={NOTE_MAX} />
+            </label>
+            {accountField(accountOf(debt.accountId)?.id, iOwe ? 'Paid from' : 'Paid into')}
+            <div className="row-edit-actions">
+              <button type="submit" className="btn ink">Record payment</button>
+              {plan && (
+                <button type="button" className="btn outline" onClick={() => settleDebt(debt, left, `Paid off ${debt.person}, ${fmt(left)}.`)}>
+                  Pay off {fmt(left)}
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+        {sum.schedule.length > 0 && (
+          <>
+            <h2 className="loan-sub">Schedule</h2>
+            <ul className="pay-list" aria-label="Installment schedule">
+              {schedRows.map((r) => (
+                <li key={r.n} className={r.status === 'paid' ? 'is-done' : r.due && r.due < todayStr ? 'is-late' : ''}>
+                  <span>{r.due ? dueLabel(r.due) : `No. ${r.n}`}</span>
+                  <span className="pay-note">{rowNote(r)}</span>
+                  <span className="num">{fmt(r.amount)}</span>
+                </li>
+              ))}
+            </ul>
+            {sum.schedule.length > 4 && (
+              <button type="button" className="text-btn more-link" onClick={() => toggleMore(`${debt.id}:sched`)}>
+                {schedAll ? 'Show fewer' : `Show all ${sum.schedule.length}`}
+              </button>
+            )}
+          </>
+        )}
+        {payments.length > 0 && (
+          <>
+            <h2 className="loan-sub">Payments</h2>
+            <ul className="pay-list" aria-label="Payments so far">
+              {payRows.map((p) =>
+                payEdit === p.id ? (
+                  <li key={p.id}>
+                    <form className="row-edit pay-form" onSubmit={(e) => savePayment(e, debt, p)}>
+                      <label className="field grow">
+                        <span>Paid</span>
+                        <input name="paid" type="text" inputMode="decimal" defaultValue={p.amount} autoComplete="off" required autoFocus onInput={numericLock} />
+                      </label>
+                      <label className="field date">
+                        <span>On</span>
+                        <input name="date" type="date" defaultValue={p.date || todayStr} max={todayStr} />
+                      </label>
+                      <label className="field grow">
+                        <span>Note</span>
+                        <input name="note" type="text" defaultValue={p.note || ''} placeholder="Optional" autoComplete="off" maxLength={NOTE_MAX} />
+                      </label>
+                      <div className="row-edit-actions">
+                        <button type="submit" className="btn outline">Save</button>
+                        <button type="button" className="btn danger" onClick={() => removePayment(debt, p)}>
+                          Remove
+                        </button>
+                        <button type="button" className="btn outline" onClick={() => setPayEdit(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </li>
+                ) : (
+                  <li key={p.id}>
+                    <span>{p.date ? dueLabel(p.date) : 'Paid'}</span>
+                    <span className="pay-note">{[p.note, accountOf(p.accountId)?.name].filter(Boolean).join(' · ')}</span>
+                    <span className="num">{fmt(p.amount)}</span>
+                    <button type="button" className="pay-act" onClick={() => setPayEdit(p.id)} aria-label={`Edit the ${fmt(p.amount)} payment`}>
+                      Edit
+                    </button>
+                  </li>
+                )
+              )}
+            </ul>
+            {payments.length > 3 && (
+              <button type="button" className="text-btn more-link" onClick={() => toggleMore(`${debt.id}:pay`)}>
+                {payAll ? 'Show fewer' : `Show all ${payments.length}`}
+              </button>
+            )}
+          </>
+        )}
+        <Fold
+          id={`loan-edit-${debt.id}`}
+          label="Edit loan details"
+          className="loan-fold"
+          open={editOpen}
+          onToggle={() => toggleMore(`${debt.id}:edit`)}
+        />
+        <div className="fold-body" id={`loan-edit-${debt.id}`} hidden={!editOpen}>
+          <form className="row-edit" onSubmit={(e) => saveDebt(e, debt)}>
+            <label className="field grow">
+              <span>{iOwe ? 'Who or what' : 'Who'}</span>
+              <input name="person" type="text" defaultValue={debt.person} maxLength={NAME_MAX} required onInput={clearValidity} />
+            </label>
+            <label className="field amount">
+              <span>Total</span>
+              <input name="amount" type="text" inputMode="decimal" defaultValue={debt.amount} autoComplete="off" required onInput={numericLock} />
+            </label>
+            <label className="field grow">
+              <span>What for</span>
+              <input name="note" type="text" defaultValue={debt.note || ''} placeholder="Optional" autoComplete="off" maxLength={NOTE_MAX} />
+            </label>
+            <label className="field date">
+              <span>Since</span>
+              <input name="date" type="date" defaultValue={debt.date || ''} max={todayStr} />
+            </label>
+            <PlanFields plan={plan} todayStr={todayStr} optional />
+            <div className="row-edit-actions">
+              <button type="submit" className="btn outline">Save</button>
+              <button type="button" className="btn danger" onClick={() => removeLoan(debt)}>
+                Delete loan
+              </button>
+            </div>
+          </form>
+        </div>
+        <div className="row-edit-actions loan-close">
+          <button type="button" className="btn outline" onClick={() => setRowEdit(null)}>
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className={`app view-${view}`}>
-      <header className={`topbar ${scrolled ? 'is-scrolled' : ''}`}>
-        {isSettings ? (
-          <a
-            className="icon-btn back-btn"
-            href={`#/${lastMoneyViewRef.current}`}
-            onClick={onBackClick}
-            aria-label={`Back to ${MONEY_VIEWS.find((v) => v.id === lastMoneyViewRef.current)?.label || 'Today'}`}
-            aria-keyshortcuts="Escape"
-            title="Back (Esc)"
-          >
-            <ArrowLeft size={22} strokeWidth={2} aria-hidden="true" />
-          </a>
-        ) : (
-          <span className="brand">stdynt</span>
-        )}
-        <span className={view === 'today' && hasDaily ? 'sr-only' : 'topbar-date'}>
-          {parseDate(todayStr).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
-        </span>
-        {!isSettings && (
-          <a
-            className="icon-btn settings-btn"
-            href="#/settings"
-            aria-label="Settings"
-            aria-keyshortcuts=","
-            title="Settings (,)"
-          >
-            <Settings size={22} strokeWidth={2} aria-hidden="true" />
-          </a>
-        )}
-      </header>
-
-      <div className="rail">
-        {fabTarget && fabTarget[0] === 'add-accounts' && (
-          <>
-            {fabOpen && (
-              <div className="fab-actions">
-                <button
-                  type="button"
-                  className="fab-action"
-                  onClick={() => {
-                    setFabOpen(false);
-                    openAddSheet('account');
-                  }}
-                  aria-label="Add account"
-                >
-                  <Wallet size={20} strokeWidth={2} aria-hidden="true" />
-                  <span>Add account</span>
-                </button>
-                <button
-                  type="button"
-                  className="fab-action"
-                  onClick={() => {
-                    setFabOpen(false);
-                    openAddSheet('transfer');
-                  }}
-                  aria-label="Transfer money"
-                >
-                  <ArrowLeftRight size={20} strokeWidth={2} aria-hidden="true" />
-                  <span>Transfer</span>
-                </button>
-                <button
-                  type="button"
-                  className="fab-action"
-                  onClick={() => {
-                    setFabOpen(false);
-                    openAddSheet('goal');
-                  }}
-                  aria-label="New savings goal"
-                >
-                  <PiggyBank size={20} strokeWidth={2} aria-hidden="true" />
-                  <span>Savings goals</span>
-                </button>
-              </div>
-            )}
-            <button
-              className="fab compact"
-              onClick={() => setFabOpen((o) => !o)}
-              aria-label={fabOpen ? 'Close add menu' : fabTarget[1]}
-              aria-expanded={fabOpen}
-              aria-keyshortcuts="N"
-            >
-              {fabOpen ? (
-                <X size={22} strokeWidth={2.5} aria-hidden="true" />
-              ) : (
-                <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
-              )}
-              <span className="fab-label">{fabOpen ? 'Close' : FAB_LABELS[view]}</span>
-              {!fabOpen && <kbd className="nav-kbd" aria-hidden="true">N</kbd>}
-            </button>
-          </>
-        )}
-        {fabTarget && fabTarget[0] !== 'add-accounts' && (
-          <button
-            className="fab compact"
-            onClick={() => (view === 'today' ? openSheet() : openAddSheet())}
-            aria-label={fabTarget[1]}
-            aria-keyshortcuts="N"
-          >
-            <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
-            <span className="fab-label">{FAB_LABELS[view]}</span>
-            <kbd className="nav-kbd" aria-hidden="true">N</kbd>
-          </button>
-        )}
-        <nav className="bottom-nav" aria-label="Money">
-          {MONEY_VIEWS.map(({ id, label, Icon }, i) => (
-            <a
-              key={id}
-              href={`#/${id}`}
-              onClick={(e) => onNavClick(e, id)}
-              aria-current={view === id ? 'page' : undefined}
-              aria-keyshortcuts={String(i + 1)}
-              aria-label={label}
-            >
-              {view === id && <span className="nav-ink" aria-hidden="true" />}
-              <span className="nav-icon">
-                <Icon size={22} strokeWidth={2} aria-hidden="true" />
-              </span>
-              <span className="nav-label">{label}</span>
-              <kbd className="nav-kbd" aria-hidden="true">{i + 1}</kbd>
-            </a>
-          ))}
-        </nav>
-      </div>
-
-      <main className="main">
+      <Shell
+        view={view}
+        isSettings={isSettings}
+        scrolled={scrolled}
+        dateLabel={parseDate(todayStr).toLocaleDateString('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short'
+        })}
+        hideDate={view === 'today' && hasDaily}
+        moneyViews={MONEY_VIEWS}
+        onNavClick={onNavClick}
+        onBackClick={onBackClick}
+        backHref={`#/${lastMoneyViewRef.current}`}
+        backLabel={`Back to ${MONEY_VIEWS.find((v) => v.id === lastMoneyViewRef.current)?.label || 'Today'}`}
+        fab={fab}
+      >
         {saveFailed && !storageCorrupted && (
           <div className="slip over storage-slip" role="alert">
             <TriangleAlert size={18} strokeWidth={2.25} aria-hidden="true" />
@@ -3540,6 +3962,7 @@ export default function App() {
                   <p className="empty">Nothing logged yet.</p>
                 ) : (
                   <>
+                    <div className="history-toolbar">
                     <div className="history-tools" role="search">
                       <label className="hfield hsearch">
                         <span className="sr-only">Search</span>
@@ -3600,6 +4023,7 @@ export default function App() {
                         ))}
                       </fieldset>
                     </div>
+                    </div>
                     {historyFiltered && (
                       <p className="filter-count" role="status">
                         {historyEntries.length === 0
@@ -3610,7 +4034,90 @@ export default function App() {
                         </button>
                       </p>
                     )}
-                    {historySort === 'date' ? (
+                    {tableLayout ? (
+                      <div className="scroll-shell">
+                      <div className="history-table-wrap" ref={setHistoryScrollEl} data-scroll-region>
+                        <table className="history-table" ref={tableWindow.setListEl}>
+                          <colgroup>
+                            <col className="ht-col-date" />
+                            <col className="ht-col-in" />
+                            <col className="ht-col-out" />
+                            <col className="ht-col-net" />
+                            <col className="ht-col-count" />
+                          </colgroup>
+                          <thead>
+                            <tr>
+                              <th scope="col">Date</th>
+                              <th scope="col" className="ht-num">In ({sym})</th>
+                              <th scope="col" className="ht-num">Out ({sym})</th>
+                              <th scope="col" className="ht-num">Net ({sym})</th>
+                              <th scope="col" className="ht-num">Entries</th>
+                            </tr>
+                          </thead>
+                          {tableWindow.padTop > 0 && (
+                            <tbody className="vpad" aria-hidden="true">
+                              <tr>
+                                <td colSpan={5} style={{ height: tableWindow.padTop }} />
+                              </tr>
+                            </tbody>
+                          )}
+                          {historyDays.slice(tableWindow.start, tableWindow.end).map((day, j) => {
+                            const i = tableWindow.start + j;
+                            const open = dayOpen(day.date);
+                            const n = day.entries.length;
+                            const net = round2(day.earned - day.spent);
+                            const panelId = `history-table-day-${day.date}`;
+                            return (
+                              <tbody
+                                key={day.date}
+                                id={panelId}
+                                className={`ht-day ${open ? 'is-open' : ''}`}
+                                data-vindex={i}
+                              >
+                                <tr
+                                  className="ht-row"
+                                  tabIndex={0}
+                                  aria-expanded={open}
+                                  aria-controls={panelId}
+                                  onClick={() => toggleDay(day.date)}
+                                  onKeyDown={(e) => onHistoryRowKey(e, day.date)}
+                                >
+                                  <td className="ht-date">
+                                    <ChevronDown className="ht-chev" size={18} strokeWidth={2.25} aria-hidden="true" />
+                                    <span>{historyDayLabel(day.date, todayStr)}</span>
+                                  </td>
+                                  <td className="ht-num ht-in">{day.earned > 0 ? formatNumber(day.earned, sym) : '—'}</td>
+                                  <td className="ht-num">{day.spent > 0 ? formatNumber(day.spent, sym) : '—'}</td>
+                                  <td className={`ht-num${net < 0 ? ' ht-neg' : ''}`}>
+                                    {net === 0
+                                      ? formatNumber(0, sym)
+                                      : `${net > 0 ? '+' : '−'}${formatNumber(net, sym)}`}
+                                  </td>
+                                  <td className="ht-num ht-count">{n}</td>
+                                </tr>
+                                {open &&
+                                  day.entries.map((exp) => (
+                                    <tr className="ht-entry-row" key={exp.id}>
+                                      <td colSpan={5}>
+                                        <ul className="day-rows">{renderHistoryEntry(exp)}</ul>
+                                      </td>
+                                    </tr>
+                                  ))}
+                              </tbody>
+                            );
+                          })}
+                          {tableWindow.padBottom > 0 && (
+                            <tbody className="vpad" aria-hidden="true">
+                              <tr>
+                                <td colSpan={5} style={{ height: tableWindow.padBottom }} />
+                              </tr>
+                            </tbody>
+                          )}
+                        </table>
+                      </div>
+                      <ScrollRail target={historyScrollEl} />
+                      </div>
+                    ) : historySort === 'date' ? (
                       <ul className="list" ref={dayWindow.setListEl}>
                         {dayWindow.padTop > 0 && (
                           <li className="vpad" aria-hidden="true" style={{ height: dayWindow.padTop }} />
@@ -3668,23 +4175,24 @@ export default function App() {
                         )}
                       </ul>
                     )}
-                    {(() => {
-                      const [total, step, one, many] =
-                        historySort === 'date'
-                          ? [historyDays.length, HISTORY_DAYS_STEP, 'day', 'days']
-                          : [historyEntries.length, HISTORY_ROWS_STEP, 'entry', 'entries'];
-                      const left = total - historyPages * step;
-                      if (left <= 0) return null;
-                      const next = Math.min(step, left);
-                      return (
-                        <button type="button" className="more-btn" onClick={() => setHistoryPages((p) => p + 1)}>
-                          <span>
-                            Show {next} more {next === 1 ? one : many}
-                          </span>
-                          {left > next && <small>{left} left</small>}
-                        </button>
-                      );
-                    })()}
+                    {!tableLayout &&
+                      (() => {
+                        const [total, step, one, many] =
+                          historySort === 'date'
+                            ? [historyDays.length, HISTORY_DAYS_STEP, 'day', 'days']
+                            : [historyEntries.length, HISTORY_ROWS_STEP, 'entry', 'entries'];
+                        const left = total - historyPages * step;
+                        if (left <= 0) return null;
+                        const next = Math.min(step, left);
+                        return (
+                          <button type="button" className="more-btn" onClick={() => setHistoryPages((p) => p + 1)}>
+                            <span>
+                              Show {next} more {next === 1 ? one : many}
+                            </span>
+                            {left > next && <small>{left} left</small>}
+                          </button>
+                        );
+                      })()}
                   </>
                 )}
               </section>
@@ -3693,6 +4201,7 @@ export default function App() {
 
           {view === 'categories' && (
             <section className="card pad cat-card">
+              <div className="cat-scroll-head">
               <div className="card-title-row">
                 <h1>Where it went</h1>
                 <span className="num muted">{fmt(pieTotal)}</span>
@@ -3720,6 +4229,9 @@ export default function App() {
                   <ChevronRight size={22} strokeWidth={2.25} aria-hidden="true" />
                 </button>
               </div>
+              </div>
+              <div className="scroll-shell">
+              <div className="cat-scroll-body" ref={setCatScrollEl}>
               {periodOffset === 0 && subsPending > 0 && (
                 <p className="card-note">
                   Plus <span className="num">{fmt(subsPending)}</span> in subscriptions, counted in the month total.
@@ -3839,90 +4351,312 @@ export default function App() {
                   {monthlyBudget > 0 && <p className="card-note">The dashed line is your monthly budget.</p>}
                 </div>
               )}
+              </div>
+              <ScrollRail target={catScrollEl} />
+              </div>
             </section>
           )}
 
           {view === 'subs' && (
-            <section className="card pad">
-              <div className="card-title-row">
-                <h1>Subscriptions</h1>
-                {data.subscriptions.length === 0 ? (
-                  <p className="card-empty">No subscriptions yet.</p>
-                ) : (
-                  <span className="num muted">{fmt(subsMonthly)} / month</span>
-                )}
-              </div>
-              {data.subscriptions.length > 0 && (
-                <ul className="card-list">
-                  {data.subscriptions.map((sub) => {
-                    const editingThis = rowEdit?.list === 'subscriptions' && rowEdit.id === sub.id;
-                    const meta = [
-                      sub.billingDay
-                        ? `Bills on the ${ordinal(sub.billingDay)}${subLoggedThisPeriod(sub) ? ' · logged' : ''}`
-                        : subLoggedThisPeriod(sub)
-                          ? 'Logged this month'
-                          : '',
-                      accountLabel(sub.accountId)
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                    return (
-                      <li key={sub.id} data-row={sub.id}>
-                        {editingThis ? (
-                          <form className="row-edit" onSubmit={(e) => saveSub(e, sub)}>
-                            <label className="field grow">
-                              <span>Service</span>
-                              <input name="name" type="text" defaultValue={sub.name} maxLength={NAME_MAX} required onInput={clearValidity} />
-                            </label>
-                            <label className="field amount">
-                              <span>Per month</span>
-                              <input name="cost" type="text" inputMode="decimal" defaultValue={sub.cost} autoComplete="off" required onInput={numericLock} />
-                            </label>
-                            <label className="field day">
-                              <span>Billing day</span>
-                              <input name="billingDay" type="number" inputMode="numeric" min="1" max="31" defaultValue={sub.billingDay || ''} placeholder="None" onInput={clearValidity} />
-                            </label>
-                            {accountField(accountOf(sub.accountId)?.id, 'Paid from')}
-                            <div className="row-edit-actions">
-                              <button type="submit" className="btn ink">Save</button>
-                              <button type="button" className="btn outline" onClick={() => setRowEdit(null)}>
-                                Cancel
+            <>
+              <section className="card pad subs-mobile">
+                <div className="card-title-row">
+                  <h1>Subscriptions</h1>
+                  {data.subscriptions.length === 0 ? (
+                    <p className="card-empty">No subscriptions yet.</p>
+                  ) : (
+                    <span className="num muted">{fmt(subsMonthly)} / month</span>
+                  )}
+                </div>
+                {data.subscriptions.length > 0 && (
+                  <ul className="card-list">
+                    {data.subscriptions.map((sub) => {
+                      const editingThis = rowEdit?.list === 'subscriptions' && rowEdit.id === sub.id;
+                      const meta = [
+                        sub.paused
+                          ? 'Paused'
+                          : sub.billingDay
+                            ? `Bills on the ${ordinal(sub.billingDay)}`
+                            : '',
+                        accountLabel(sub.accountId)
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+                      return (
+                        <li key={sub.id} data-row={sub.id}>
+                          {editingThis ? (
+                            <form className="row-edit" onSubmit={(e) => saveSub(e, sub)}>
+                              <label className="field grow">
+                                <span>Service</span>
+                                <input name="name" type="text" defaultValue={sub.name} maxLength={NAME_MAX} required onInput={clearValidity} />
+                              </label>
+                              <label className="field amount">
+                                <span>Per month</span>
+                                <input name="cost" type="text" inputMode="decimal" defaultValue={sub.cost} autoComplete="off" required onInput={numericLock} />
+                              </label>
+                              <label className="field day">
+                                <span>Billing day</span>
+                                <input name="billingDay" type="number" inputMode="numeric" min="1" max="31" defaultValue={sub.billingDay || ''} placeholder="None" onInput={clearValidity} />
+                              </label>
+                              {accountField(accountOf(sub.accountId)?.id, 'Paid from')}
+                              <div className="row-edit-actions">
+                                <button type="submit" className="btn ink">Save</button>
+                                <button type="button" className="btn outline" onClick={() => setRowEdit(null)}>
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="row-open"
+                                onClick={() => setRowEdit({ list: 'subscriptions', id: sub.id })}
+                                aria-label={`Edit ${sub.name}, ${fmt(sub.cost)} a month`}
+                              >
+                                <span className="grow">
+                                  {sub.name}
+                                  {meta && <small className="muted">{meta}</small>}
+                                </span>
+                                <span className="num">{fmt(sub.cost)}</span>
                               </button>
-                            </div>
-                          </form>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="row-open"
-                              onClick={() => setRowEdit({ list: 'subscriptions', id: sub.id })}
-                              aria-label={`Edit ${sub.name}, ${fmt(sub.cost)} a month`}
-                            >
-                              <span className="grow">
-                                {sub.name}
-                                {meta && <small className="muted">{meta}</small>}
-                              </span>
-                              <span className="num">{fmt(sub.cost)}</span>
-                            </button>
-                            <button
-                              className="row-del"
-                              onClick={() => removeWithUndo('subscriptions', sub, `Removed ${sub.name}.`)}
-                              aria-label={`Remove ${sub.name}`}
-                            >
-                              <X size={16} strokeWidth={2.25} />
-                            </button>
-                          </>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+                              <button
+                                className="row-del"
+                                onClick={() => removeWithUndo('subscriptions', sub, `Removed ${sub.name}.`)}
+                                aria-label={`Remove ${sub.name}`}
+                              >
+                                <X size={16} strokeWidth={2.25} />
+                              </button>
+                            </>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              <section className="card pad subs-card subs-desktop" aria-labelledby="subs-title">
+                <div className="subs-head">
+                  <div className="subs-head-copy">
+                    <h1 id="subs-title" className="subs-title">Subscriptions</h1>
+                    {data.subscriptions.length > 0 && (
+                      <p className="subs-lede">
+                        {activeSubs.length} {activeSubs.length === 1 ? 'active plan' : 'active plans'}
+                        {nextSub ? ` · next bill ${shortDay(nextSub.next)}, ${billInLabel(nextSub.days).toLowerCase()}` : ' · none scheduled'}
+                      </p>
+                    )}
+                  </div>
+                  <div className="subs-total">
+                    <span className="subs-total-figure" aria-live="polite">
+                      {fmt(subTotalMode === 'mo' ? subsMonthly : subsAnnual)}
+                      <small>/{subTotalMode === 'mo' ? 'mo' : 'yr'}</small>
+                    </span>
+                    <div className="subs-toggle" role="group" aria-label="Show subscription total by">
+                      {[
+                        ['mo', `${fmt(subsMonthly)}/mo`, 'Monthly'],
+                        ['yr', `${fmt(subsAnnual)}/yr`, 'Yearly']
+                      ].map(([mode, amount, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={subTotalMode === mode}
+                          onClick={() => setSubTotalMode(mode)}
+                        >
+                          {amount}
+                          <span className="sr-only"> {label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {data.subscriptions.length === 0 ? (
+                  <p className="card-empty">No subscriptions yet. Add one to see renewal countdowns.</p>
+                ) : (
+                  <>
+                    <section className="subs-upcoming" aria-label="Upcoming bills in the next 30 days">
+                      <div className="subs-upcoming-head">
+                        <h2>Upcoming bills</h2>
+                        <span>
+                          Next 30 days · <strong>{fmt(upcomingTotal)}</strong>
+                        </span>
+                      </div>
+                      {upcomingBills.length === 0 ? (
+                        <p className="subs-upcoming-empty">No renewals in the next 30 days.</p>
+                      ) : (
+                        <ol className="subs-upcoming-strip">
+                          {upcomingBills.map(({ sub, date, days }) => (
+                            <li key={`${sub.id}:${date}`} className={days <= 3 ? 'is-soon' : ''}>
+                              <span className="ub-date">{shortDay(date)}</span>
+                              <span className="ub-name">{sub.name}</span>
+                              <span className="ub-amount">{fmt(sub.cost)}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </section>
+
+                    <div className="scroll-shell">
+                    <div className="subs-table-wrap" ref={setSubsScrollEl} data-scroll-region>
+                      <table className="subs-table">
+                        <caption className="sr-only">
+                          Subscriptions, sorted by {subSort.key === 'next' ? 'next billing date' : subSort.key}. Activate a column heading to change the sort.
+                        </caption>
+                        <thead>
+                          <tr>
+                            {[
+                              ['service', 'Service'],
+                              ['day', 'Billing day'],
+                              ['next', 'Bills in'],
+                              ['account', 'Account / method'],
+                              ['monthly', 'Monthly'],
+                              ['annual', 'Annual']
+                            ].map(([key, label]) => (
+                              <th
+                                key={key}
+                                scope="col"
+                                aria-sort={subSort.key === key ? (subSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                                className={`subs-col-${key}`}
+                              >
+                                <button type="button" className="subs-sort" onClick={() => toggleSubSort(key)}>
+                                  {label}
+                                  <span className={`subs-sort-arrow ${subSort.key === key ? `is-${subSort.dir}` : ''}`} aria-hidden="true">
+                                    <ChevronDown size={14} strokeWidth={2.5} />
+                                  </span>
+                                </button>
+                              </th>
+                            ))}
+                            <th scope="col" className="subs-col-actions">
+                              <span className="sr-only">Actions</span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {subSorted.map(({ sub, next, days }) => {
+                            const menuOpen = subMenuId === sub.id;
+                            return (
+                              <tr
+                                key={sub.id}
+                                data-row={sub.id}
+                                className={`${sub.paused ? 'is-paused' : ''} ${menuOpen ? 'is-menu-open' : ''}`}
+                              >
+                                <td className="subs-service">
+                                  <span
+                                    className="subs-logo"
+                                    style={{ '--logo-hue': `${logoHue(sub.name)}deg` }}
+                                    aria-hidden="true"
+                                  >
+                                    {serviceInitials(sub.name)}
+                                  </span>
+                                  <span className="subs-service-name">
+                                    {sub.name}
+                                    {sub.paused && <small className="subs-paused-badge">Paused</small>}
+                                  </span>
+                                </td>
+                                <td className="subs-day">{sub.billingDay ? ordinal(sub.billingDay) : '—'}</td>
+                                <td>
+                                  {sub.paused ? (
+                                    <span className="sub-count is-paused">Paused</span>
+                                  ) : next ? (
+                                    <span className={`sub-count ${days <= 3 ? 'is-soon' : ''}`} title={`${shortDay(next)}`}>
+                                      {billInLabel(days)}
+                                    </span>
+                                  ) : (
+                                    <span className="sub-count is-none">No date</span>
+                                  )}
+                                </td>
+                                <td className="subs-account">{accountLabel(sub.accountId) || 'Cash'}</td>
+                                <td className="subs-money">{fmt(sub.cost)}</td>
+                                <td className="subs-money subs-annual">{fmt(Number(sub.cost) * 12)}</td>
+                                <td className="subs-actions">
+                                  <button
+                                    type="button"
+                                    className="subs-actions-btn"
+                                    aria-haspopup="menu"
+                                    aria-expanded={menuOpen}
+                                    aria-label={`Actions for ${sub.name}`}
+                                    onClick={() => setSubMenuId(menuOpen ? null : sub.id)}
+                                  >
+                                    <MoreHorizontal size={18} strokeWidth={2.25} aria-hidden="true" />
+                                  </button>
+                                  {menuOpen && (
+                                    <ul className="subs-menu" role="menu" aria-label={`${sub.name} actions`}>
+                                      <li role="none">
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setSubMenuId(null);
+                                            setRowEdit({ list: 'subscriptions', id: sub.id });
+                                          }}
+                                        >
+                                          Edit
+                                        </button>
+                                      </li>
+                                      <li role="none">
+                                        <button type="button" role="menuitem" onClick={() => toggleSubPaused(sub)}>
+                                          {sub.paused ? 'Resume' : 'Pause'}
+                                        </button>
+                                      </li>
+                                      <li role="none">
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="is-danger"
+                                          onClick={() => {
+                                            setSubMenuId(null);
+                                            removeWithUndo('subscriptions', sub, `Removed ${sub.name}.`);
+                                          }}
+                                        >
+                                          Delete
+                                        </button>
+                                      </li>
+                                    </ul>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <ScrollRail target={subsScrollEl} />
+                    </div>
+
+                    {editingSub && (
+                      <form className="row-edit subs-edit-panel" onSubmit={(e) => saveSub(e, editingSub)}>
+                        <p className="subs-edit-title">Edit {editingSub.name}</p>
+                        <label className="field grow">
+                          <span>Service</span>
+                          <input name="name" type="text" defaultValue={editingSub.name} maxLength={NAME_MAX} required onInput={clearValidity} />
+                        </label>
+                        <label className="field amount">
+                          <span>Per month</span>
+                          <input name="cost" type="text" inputMode="decimal" defaultValue={editingSub.cost} autoComplete="off" required onInput={numericLock} />
+                        </label>
+                        <label className="field day">
+                          <span>Billing day</span>
+                          <input name="billingDay" type="number" inputMode="numeric" min="1" max="31" defaultValue={editingSub.billingDay || ''} placeholder="None" onInput={clearValidity} />
+                        </label>
+                        {accountField(accountOf(editingSub.accountId)?.id, 'Paid from')}
+                        <div className="row-edit-actions">
+                          <button type="submit" className="btn ink">Save</button>
+                          <button type="button" className="btn outline" onClick={() => setRowEdit(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </>
+                )}
+              </section>
+            </>
           )}
 
           {view === 'loans' && (
-            <section className="card pad">
+            <>
+            <section className="card pad loans-mobile">
               <div className="card-title-row">
                 <h1>Loans</h1>
                 {data.debts.length === 0 && <p className="card-empty">No loans yet.</p>}
@@ -3952,7 +4686,7 @@ export default function App() {
                       <input type="radio" name="loanFilter" value={value} checked={loanFilter === value} onChange={() => runRowTransition(() => setLoanFilter(value))} />
                       <span>
                         {label}
-                        {value !== 'all' && loanCounts[value] > 0 && <small className="num">{loanCounts[value]}</small>}
+                        <small className="num">{loanCounts[value]}</small>
                       </span>
                     </label>
                   ))}
@@ -3967,30 +4701,11 @@ export default function App() {
                   {shownLoans.map(({ debt, sum }) => {
                     const editingThis = rowEdit?.list === 'debts' && rowEdit.id === debt.id;
                     const left = sum.remaining;
-                    const payments = Array.isArray(debt.payments) ? debt.payments : [];
                     const iOwe = debt.type === 'i_owe';
                     const plan = debt.installment || null;
                     const paidUp = sum.status === 'paid';
                     const panelId = `loan-${debt.id}`;
-                    const dueLabel = (ds) => (ds.slice(0, 4) === todayStr.slice(0, 4) ? shortDay(ds) : `${shortDay(ds)} ${ds.slice(0, 4)}`);
                     const rowsPaid = sum.schedule.filter((r) => r.status === 'paid').length;
-                    const schedAll = !!loanMore[`${debt.id}:sched`];
-                    const payAll = !!loanMore[`${debt.id}:pay`];
-                    const editOpen = !!loanMore[`${debt.id}:edit`];
-                    const firstOpen = sum.schedule.findIndex((r) => r.status !== 'paid');
-                    const schedStart = firstOpen === -1 ? Math.max(0, sum.schedule.length - 4) : Math.max(0, firstOpen - 1);
-                    const schedRows =
-                      schedAll || sum.schedule.length <= 4 ? sum.schedule : sum.schedule.slice(schedStart, schedStart + 4);
-                    const payRows = payAll || payments.length <= 3 ? payments : payments.slice(-3);
-                    const rowNote = (r) =>
-                      r.status === 'paid'
-                        ? 'Paid'
-                        : [
-                            r.status === 'partial' && `${fmt(r.paid)} paid`,
-                            r.due && r.due < todayStr ? 'Overdue' : r.due === todayStr ? 'Due today' : r.status === 'unpaid' && 'Not paid'
-                          ]
-                            .filter(Boolean)
-                            .join(' · ');
                     return (
                       <li key={debt.id} data-row={debt.id} className={`loan-row ${paidUp ? 'is-paid' : ''}`}>
                         <button
@@ -4062,187 +4777,349 @@ export default function App() {
                             </span>
                           </p>
                         </div>
-                        {editingThis && (
-                          <div className="loan-panel" id={panelId}>
-                            {!paidUp && (
-                              <form key={`${left}-${rowEdit.pay ? 'pay' : 'open'}`} className="row-edit pay-form" onSubmit={(e) => recordPayment(e, debt)}>
-                                <label className="field grow">
-                                  <span>{iOwe ? (plan ? 'You paid' : 'You paid back') : `${debt.person} paid back`}</span>
-                                  <input name="paid" type="text" inputMode="decimal" defaultValue={plan ? sum.nextAmount : undefined} placeholder={zeroDecimal ? '0' : '0.00'} autoComplete="off" required autoFocus={!!rowEdit.pay} onInput={numericLock} />
-                                </label>
-                                <label className="field date">
-                                  <span>On</span>
-                                  <input name="date" type="date" defaultValue={todayStr} max={todayStr} />
-                                </label>
-                                <label className="field grow">
-                                  <span>Note</span>
-                                  <input name="note" type="text" placeholder="Optional" autoComplete="off" maxLength={NOTE_MAX} />
-                                </label>
-                                {accountField(accountOf(debt.accountId)?.id, iOwe ? 'Paid from' : 'Paid into')}
-                                <div className="row-edit-actions">
-                                  <button type="submit" className="btn ink">Record payment</button>
-                                  {plan && (
-                                    <button type="button" className="btn outline" onClick={() => settleDebt(debt, left, `Paid off ${debt.person}, ${fmt(left)}.`)}>
-                                      Pay off {fmt(left)}
-                                    </button>
-                                  )}
-                                </div>
-                              </form>
-                            )}
-                            {sum.schedule.length > 0 && (
-                              <>
-                                <h2 className="loan-sub">Schedule</h2>
-                                <ul className="pay-list" aria-label="Installment schedule">
-                                  {schedRows.map((r) => (
-                                    <li key={r.n} className={r.status === 'paid' ? 'is-done' : r.due && r.due < todayStr ? 'is-late' : ''}>
-                                      <span>{r.due ? dueLabel(r.due) : `No. ${r.n}`}</span>
-                                      <span className="pay-note">{rowNote(r)}</span>
-                                      <span className="num">{fmt(r.amount)}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                                {sum.schedule.length > 4 && (
-                                  <button type="button" className="text-btn more-link" onClick={() => toggleMore(`${debt.id}:sched`)}>
-                                    {schedAll ? 'Show fewer' : `Show all ${sum.schedule.length}`}
-                                  </button>
-                                )}
-                              </>
-                            )}
-                            {payments.length > 0 && (
-                              <>
-                                <h2 className="loan-sub">Payments</h2>
-                                <ul className="pay-list" aria-label="Payments so far">
-                                  {payRows.map((p) =>
-                                    payEdit === p.id ? (
-                                      <li key={p.id}>
-                                        <form className="row-edit pay-form" onSubmit={(e) => savePayment(e, debt, p)}>
-                                          <label className="field grow">
-                                            <span>Paid</span>
-                                            <input name="paid" type="text" inputMode="decimal" defaultValue={p.amount} autoComplete="off" required autoFocus onInput={numericLock} />
-                                          </label>
-                                          <label className="field date">
-                                            <span>On</span>
-                                            <input name="date" type="date" defaultValue={p.date || todayStr} max={todayStr} />
-                                          </label>
-                                          <label className="field grow">
-                                            <span>Note</span>
-                                            <input name="note" type="text" defaultValue={p.note || ''} placeholder="Optional" autoComplete="off" maxLength={NOTE_MAX} />
-                                          </label>
-                                          <div className="row-edit-actions">
-                                            <button type="submit" className="btn outline">Save</button>
-                                            <button type="button" className="btn danger" onClick={() => removePayment(debt, p)}>
-                                              Remove
-                                            </button>
-                                            <button type="button" className="btn outline" onClick={() => setPayEdit(null)}>
-                                              Cancel
-                                            </button>
-                                          </div>
-                                        </form>
-                                      </li>
-                                    ) : (
-                                      <li key={p.id}>
-                                        <span>{p.date ? dueLabel(p.date) : 'Paid'}</span>
-                                        <span className="pay-note">{[p.note, accountOf(p.accountId)?.name].filter(Boolean).join(' · ')}</span>
-                                        <span className="num">{fmt(p.amount)}</span>
-                                        <button type="button" className="pay-act" onClick={() => setPayEdit(p.id)} aria-label={`Edit the ${fmt(p.amount)} payment`}>
-                                          Edit
-                                        </button>
-                                      </li>
-                                    )
-                                  )}
-                                </ul>
-                                {payments.length > 3 && (
-                                  <button type="button" className="text-btn more-link" onClick={() => toggleMore(`${debt.id}:pay`)}>
-                                    {payAll ? 'Show fewer' : `Show all ${payments.length}`}
-                                  </button>
-                                )}
-                              </>
-                            )}
-                            <Fold
-                              id={`loan-edit-${debt.id}`}
-                              label="Edit loan details"
-                              className="loan-fold"
-                              open={editOpen}
-                              onToggle={() => toggleMore(`${debt.id}:edit`)}
-                            />
-                            <div className="fold-body" id={`loan-edit-${debt.id}`} hidden={!editOpen}>
-                            <form className="row-edit" onSubmit={(e) => saveDebt(e, debt)}>
-                              <label className="field grow">
-                                <span>{iOwe ? 'Who or what' : 'Who'}</span>
-                                <input name="person" type="text" defaultValue={debt.person} maxLength={NAME_MAX} required onInput={clearValidity} />
-                              </label>
-                              <label className="field amount">
-                                <span>Total</span>
-                                <input name="amount" type="text" inputMode="decimal" defaultValue={debt.amount} autoComplete="off" required onInput={numericLock} />
-                              </label>
-                              <label className="field grow">
-                                <span>What for</span>
-                                <input name="note" type="text" defaultValue={debt.note || ''} placeholder="Optional" autoComplete="off" maxLength={NOTE_MAX} />
-                              </label>
-                              <label className="field date">
-                                <span>Since</span>
-                                <input name="date" type="date" defaultValue={debt.date || ''} max={todayStr} />
-                              </label>
-                              <PlanFields plan={plan} todayStr={todayStr} optional />
-                              <div className="row-edit-actions">
-                                <button type="submit" className="btn outline">Save</button>
-                                <button type="button" className="btn danger" onClick={() => removeLoan(debt)}>
-                                  Delete loan
-                                </button>
-                              </div>
-                            </form>
-                            </div>
-                            <div className="row-edit-actions loan-close">
-                              <button type="button" className="btn outline" onClick={() => setRowEdit(null)}>
-                                Close
-                              </button>
-                            </div>
-                          </div>
-                        )}
+                        {editingThis && loanPanel(debt, sum)}
                       </li>
                     );
                   })}
                 </ul>
               )}
             </section>
+
+            <div className="loans-desktop">
+              <section className="card pad loans-main">
+                <div className="card-title-row">
+                  <h1>Loans</h1>
+                  {data.debts.length === 0 && <p className="card-empty">No loans yet.</p>}
+                </div>
+                {data.debts.length > 0 && (
+                  <dl className="math loans-math">
+                    <div>
+                      <dt>You owe</dt>
+                      <dd className={owedTotal > 0 ? 'neg' : ''}><Money value={owedTotal} sym={sym} /></dd>
+                    </div>
+                    <div>
+                      <dt>Owed to you</dt>
+                      <dd className="pos"><Money value={owedToMeTotal} sym={sym} /></dd>
+                    </div>
+                  </dl>
+                )}
+                {data.debts.length > 1 && (
+                  <fieldset className="radio-seg loan-filter">
+                    <legend className="sr-only">Show loans</legend>
+                    {[
+                      ['all', 'All'],
+                      ['active', 'Active'],
+                      ['overdue', 'Overdue'],
+                      ['paid', 'Paid']
+                    ].map(([value, label]) => (
+                      <label key={value}>
+                        <input type="radio" name="loanFilterDesktop" value={value} checked={loanFilter === value} onChange={() => setLoanFilter(value)} />
+                        <span>
+                          {label}
+                          <small className="num">{loanCounts[value]}</small>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                {data.debts.length === 0 ? null : sortedLoans.length === 0 ? (
+                  <p className="card-empty">No {loanFilter} loans.</p>
+                ) : (
+                  <div className="scroll-shell">
+                  <div className="loan-table-wrap" ref={setLoanScrollEl}>
+                  <table className="loan-table">
+                    <caption className="sr-only">Loans</caption>
+                    <colgroup>
+                      <col className="col-loan" />
+                      <col className="col-direction" />
+                      <col className="col-balance" />
+                      <col className="col-progress" />
+                      <col className="col-installments" />
+                      <col className="col-next" />
+                      <col className="col-actions" />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col">Loan</th>
+                        <th scope="col">Direction</th>
+                        {loanSortHeader('balance', 'Balance')}
+                        {loanSortHeader('progress', 'Progress')}
+                        <th scope="col">Instal&shy;ments</th>
+                        {loanSortHeader('due', 'Next due')}
+                        <th scope="col"><span className="sr-only">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedLoans.map(({ debt, sum }) => {
+                        const editingThis = rowEdit?.list === 'debts' && rowEdit.id === debt.id;
+                        const left = sum.remaining;
+                        const iOwe = debt.type === 'i_owe';
+                        const plan = debt.installment || null;
+                        const paidUp = sum.status === 'paid';
+                        const rowsPaid = sum.schedule.filter((r) => r.status === 'paid').length;
+                        const pct = Math.round(sum.progress * 100);
+                        const overdue = !paidUp && sum.nextDue && sum.nextDue < todayStr;
+                        const name = loanName(debt);
+                        const counterparty = debt.person && debt.person !== name ? debt.person : null;
+                        const institution = accountLabel(debt.accountId);
+                        const closeMenu = (e) => e.currentTarget.closest('details')?.removeAttribute('open');
+                        return (
+                          <React.Fragment key={debt.id}>
+                            <tr className={`loan-tr ${paidUp ? 'is-paid' : ''}`}>
+                              <th scope="row" className="loan-name-cell">
+                                <button
+                                  type="button"
+                                  className="loan-open"
+                                  aria-expanded={editingThis}
+                                  aria-controls={`loan-${debt.id}`}
+                                  onClick={() => {
+                                    setPayEdit(null);
+                                    setRowEdit(editingThis ? null : { list: 'debts', id: debt.id });
+                                  }}
+                                >
+                                  <span className="loan-name">{name}</span>
+                                  <span className="loan-subline">{[counterparty, institution].filter(Boolean).join(' · ') || '—'}</span>
+                                </button>
+                              </th>
+                              <td><span className={iOwe ? 'neg' : 'pos'}>{iOwe ? 'You owe' : 'Owed to you'}</span></td>
+                              <td className="loan-balance">
+                                <span className="num">{fmt(sum.remaining)}</span>
+                                <small className="muted">of {fmt(debt.amount)}</small>
+                              </td>
+                              <td>
+                                <div className="loan-progress">
+                                  <span
+                                    className="loan-progress-bar"
+                                    role="progressbar"
+                                    aria-label={`${name} paid`}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={pct}
+                                  >
+                                    <i style={{ '--pct': pct / 100 }} />
+                                  </span>
+                                  <span className="num loan-progress-pct">{pct}%</span>
+                                </div>
+                              </td>
+                              <td className="num loan-installments">{plan ? `${rowsPaid}/${sum.schedule.length}` : '—'}</td>
+                              <td className={`loan-next ${overdue ? 'is-overdue' : ''}`}>
+                                {paidUp ? (
+                                  <span className="muted">Paid</span>
+                                ) : sum.nextDue ? (
+                                  <>
+                                    <span>{shortDay(sum.nextDue)}</span>
+                                    <small className="num">{fmt(sum.nextAmount)}</small>
+                                  </>
+                                ) : (
+                                  <span className="muted">—</span>
+                                )}
+                              </td>
+                              <td className="loan-row-actions">
+                                {!paidUp && (
+                                  <button
+                                    type="button"
+                                    className="loan-pay"
+                                    onClick={() => {
+                                      setPayEdit(null);
+                                      setRowEdit({ list: 'debts', id: debt.id, pay: true });
+                                    }}
+                                  >
+                                    Pay
+                                  </button>
+                                )}
+                                <details className="loan-menu">
+                                  <summary aria-label={`More actions for ${name}`}>
+                                    <MoreHorizontal size={16} strokeWidth={2.25} aria-hidden="true" />
+                                  </summary>
+                                  <div className="loan-menu-list">
+                                    {!paidUp && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          closeMenu(e);
+                                          setPayEdit(null);
+                                          setRowEdit({ list: 'debts', id: debt.id, pay: true });
+                                        }}
+                                      >
+                                        Record payment
+                                      </button>
+                                    )}
+                                    {!paidUp && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          closeMenu(e);
+                                          settleDebt(
+                                            debt,
+                                            left,
+                                            plan ? `Paid off ${debt.person}, ${fmt(left)}.` : `Settled with ${debt.person}, ${fmt(left)}.`
+                                          );
+                                        }}
+                                      >
+                                        {plan ? `Pay off ${fmt(left)}` : `Settle ${fmt(left)}`}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        closeMenu(e);
+                                        setPayEdit(null);
+                                        setRowEdit({ list: 'debts', id: debt.id });
+                                      }}
+                                    >
+                                      Details and schedule
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="is-danger"
+                                      onClick={(e) => {
+                                        closeMenu(e);
+                                        removeLoan(debt);
+                                      }}
+                                    >
+                                      Delete loan
+                                    </button>
+                                  </div>
+                                </details>
+                              </td>
+                            </tr>
+                            {editingThis && (
+                              <tr className="loan-detail">
+                                <td colSpan={7}>{loanPanel(debt, sum)}</td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot className="loan-foot">
+                      <tr>
+                        <th scope="row" colSpan={2} className="loan-foot-label">
+                          {sortedLoans.length} {sortedLoans.length === 1 ? 'loan' : 'loans'} shown
+                        </th>
+                        <td className="num loan-foot-sum">
+                          <span className={shownOwed > 0 ? 'neg' : ''}>{fmt(shownOwed)}</span>
+                        </td>
+                        <td colSpan={4} className="loan-foot-note">
+                          Owed to you <span className="num pos">{fmt(shownOwedToMe)}</span>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                  </div>
+                  <ScrollRail target={loanScrollEl} />
+                  </div>
+                )}
+              </section>
+
+              <aside className="card pad loans-side" aria-labelledby="next-payments-heading">
+                <h2 id="next-payments-heading">Next payments</h2>
+                {upcomingDues.length > 0 ? (
+                  <ul className="due-list">
+                    {upcomingDues.map((d, i) => (
+                      <li key={`${d.id}-${d.due}-${i}`} className={d.due < todayStr ? 'is-overdue' : ''}>
+                        <span className="due-date">{shortDay(d.due)}</span>
+                        <span className="due-name">{d.name}</span>
+                        <span className="num due-amount">{fmt(d.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted loans-side-empty">No payments scheduled.</p>
+                )}
+                <p className="due-total">
+                  <Money value={duesThisMonth} sym={sym} />
+                  <span>due this month</span>
+                </p>
+                <div className="payoff">
+                  <div className="payoff-head">
+                    <h3>Payoff progress</h3>
+                    <span className="num">{loanPayoffPct}%</span>
+                  </div>
+                  <span
+                    className="loan-progress-bar"
+                    role="progressbar"
+                    aria-label="Payoff progress across active loans"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={loanPayoffPct}
+                  >
+                    <i style={{ '--pct': loanPayoffPct / 100 }} />
+                  </span>
+                  <p className="muted">
+                    {fmt(loanAggregate.paid)} of {fmt(loanAggregate.total)} across {activeLoans.length}{' '}
+                    {activeLoans.length === 1 ? 'active loan' : 'active loans'}.
+                  </p>
+                </div>
+              </aside>
+            </div>
+            </>
           )}
 
           {view === 'accounts' && (
-            <section className="card pad">
+            <div className="scroll-shell accounts-shell">
+            <section className="card pad accounts-card" ref={setAccountsScrollEl}>
               <div className="card-title-row">
                 <h1>Accounts</h1>
-                {!hasAccounts && <p className="card-empty">No accounts yet.</p>}
+                {!hasAccounts && <p className="card-empty">No accounts yet. Add one to start tracking balances.</p>}
               </div>
               {accounts.length > 1 && (
-<dl className="math accounts-math">
-                <div>
-                  <dt>Total balance</dt>
-                  <dd className={sumBalances() < 0 ? 'neg' : 'pos'}><Money value={sumBalances()} sym={sym} /></dd>
-                </div>
-{accountSplit && (
-<>
-                <div>
-                  <dt>Bank</dt>
-                  <dd className={sumBalances('bank') < 0 ? 'neg' : ''}><Money value={sumBalances('bank')} sym={sym} /></dd>
-                </div>
-                <div>
-                  <dt>E-wallet</dt>
-                  <dd className={sumBalances('ewallet') < 0 ? 'neg' : ''}><Money value={sumBalances('ewallet')} sym={sym} /></dd>
-                </div>
-</>
-)}
-              </dl>
-)}
+                <dl className={`accounts-stats ${accountSplit ? '' : 'single'}`}>
+                  <div className="stat-total">
+                    <dt>Total balance</dt>
+                    <dd className={sumBalances() < 0 ? 'neg' : 'pos'}><Money value={sumBalances()} sym={sym} /></dd>
+                    {overdraftAccounts.length > 0 && (
+                      <p className="accounts-deficit-note">
+                        Net of {overdraftAccounts.length === 1 ? `${overdraftAccounts[0].name} deficit` : 'overdrawn accounts'}:
+                        {' '}<span className="num">{fmt(beforeDeficit)}</span>
+                      </p>
+                    )}
+                  </div>
+                  {accountSplit && (
+                    <>
+                      <div>
+                        <dt>Bank</dt>
+                        <dd className={sumBalances('bank') < 0 ? 'neg' : ''}><Money value={sumBalances('bank')} sym={sym} /></dd>
+                      </div>
+                      <div>
+                        <dt>E-wallet</dt>
+                        {sumBalances('ewallet') < 0 ? (
+                          <dd className="stat-overdrawn">
+                            <TriangleAlert size={15} strokeWidth={2.25} aria-hidden="true" />
+                            Overdrawn
+                          </dd>
+                        ) : (
+                          <dd><Money value={sumBalances('ewallet')} sym={sym} /></dd>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </dl>
+              )}
               {hasAccounts && (
-                <ul className="card-list">
+                <div className="accounts-table" role="table" aria-label="Accounts">
+                  <div className="accounts-head" role="row">
+                    <span role="columnheader">Institution</span>
+                    <span role="columnheader">Type</span>
+                    <span role="columnheader">Balance</span>
+                    <span role="columnheader">Share of total</span>
+                    <span role="columnheader" className="sr-only">Actions</span>
+                  </div>
+                  <ul className="account-rows" role="rowgroup">
                   {accounts.map((acc) => {
                     const editingThis = rowEdit?.list === 'accounts' && rowEdit.id === acc.id;
                     const live = balanceOf(acc);
                     const editPresets = ACCOUNT_PRESETS[editAccountType] || ACCOUNT_PRESETS.bank;
+                    const share = grossBalances > 0 ? (Math.abs(live) / grossBalances) * 100 : 0;
                     return (
-                      <li key={acc.id} data-row={acc.id}>
+                      <li
+                        key={acc.id}
+                        data-row={acc.id}
+                        role="row"
+                        className={`account-row ${live < 0 ? 'is-overdraft' : ''}`}
+                      >
                         {editingThis ? (
-                          <form className="row-edit" onSubmit={(e) => saveAccount(e, acc)}>
+                          <form className="row-edit account-edit" onSubmit={(e) => saveAccount(e, acc)}>
                             <fieldset className="radio-seg grow-full">
                               <legend className="sr-only">Kind of account</legend>
                               {ACCOUNT_TYPES.map(([value, label]) => (
@@ -4320,35 +5197,121 @@ export default function App() {
                           </form>
                         ) : (
                           <>
-                            <button
-                              type="button"
-                              className="row-open"
-                              onClick={() => startEditAccount(acc)}
-                              aria-label={`Edit ${acc.name}, ${accountTypeLabel(acc.type)}, balance ${fmt(live)}`}
+                            <div className="acct-inst" role="cell">
+                              <span className="acct-name">{acc.name}</span>
+                            </div>
+                            <span
+                              className={`type-pill ${acc.type === 'ewallet' ? 'wallet' : 'bank'}`}
+                              role="cell"
                             >
-                              <span className="grow">
-                                {acc.name}
-                                <small className="muted">{accountTypeLabel(acc.type)}</small>
+                              {accountTypeLabel(acc.type)}
+                            </span>
+                            <span className={`acct-balance ${live < 0 ? 'neg' : ''}`} role="cell">
+                              {live < 0 && (
+                                <span
+                                  className="overdraft-flag"
+                                  tabIndex={0}
+                                  aria-describedby={`od-${acc.id}`}
+                                  aria-label={`${acc.name} is overdrawn`}
+                                >
+                                  <TriangleAlert size={16} strokeWidth={2.25} aria-hidden="true" />
+                                  <span className="overdraft-pop" id={`od-${acc.id}`} role="tooltip">
+                                    {acc.name} is below zero. Transfer money in to clear it.
+                                  </span>
+                                </span>
+                              )}
+                              <Money value={live} sym={sym} />
+                            </span>
+                            <div className="acct-share" role="cell">
+                              <span className="acct-share-track" aria-hidden="true" style={{ '--share': share / 100 }}>
+                                <i />
                               </span>
-                              <span className={`num ${live < 0 ? 'neg' : ''}`}>{fmt(live)}</span>
-                            </button>
-                            <button className="row-del" onClick={() => removeAccount(acc)} aria-label={`Remove ${acc.name}`}>
-                              <X size={16} strokeWidth={2.25} aria-hidden="true" />
-                            </button>
+                              <span className="acct-share-pct">{Math.round(share)}%</span>
+                            </div>
+                            <div
+                              className={`acct-actions ${acctMenu === acc.id ? 'is-open' : ''}`}
+                              role="cell"
+                              onPointerLeave={() => setAcctMenu((open) => (open === acc.id ? null : open))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') setAcctMenu(null);
+                              }}
+                            >
+                              <button
+                                type="button"
+                                className="acct-actions-btn"
+                                aria-label={`Actions for ${acc.name}`}
+                                aria-haspopup="menu"
+                                aria-expanded={acctMenu === acc.id}
+                                onClick={() => setAcctMenu((open) => (open === acc.id ? null : acc.id))}
+                              >
+                                <MoreHorizontal size={18} strokeWidth={2.25} aria-hidden="true" />
+                              </button>
+                              <div className="acct-menu" role="menu" aria-label={`Actions for ${acc.name}`}>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setAcctMenu(null);
+                                    openAddSheet('transfer');
+                                  }}
+                                >
+                                  <ArrowLeftRight size={15} strokeWidth={2} aria-hidden="true" />
+                                  Transfer
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setAcctMenu(null);
+                                    startEditAccount(acc);
+                                  }}
+                                >
+                                  Edit account
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="danger"
+                                  onClick={() => {
+                                    setAcctMenu(null);
+                                    removeAccount(acc);
+                                  }}
+                                >
+                                  Delete account
+                                </button>
+                              </div>
+                            </div>
                           </>
                         )}
                       </li>
                     );
                   })}
-                </ul>
+                  </ul>
+                </div>
               )}
               {hasAccounts && (
               <div className="transfers">
                 <div className="card-title-row">
                   <h2>Transfers</h2>
-                  {transfersByWhen.length === 0 && <p className="card-empty">No transfers yet.</p>}
                 </div>
-                {transfersByWhen.length > 0 && (
+                {transfersByWhen.length === 0 ? (
+                  <div className="empty-state">
+                    <span className="empty-state-icon" aria-hidden="true">
+                      <ArrowLeftRight size={20} strokeWidth={2} />
+                    </span>
+                    <div className="empty-state-copy">
+                      <strong>No transfers yet</strong>
+                      <p>Move money between your accounts without counting it as spending.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn ink"
+                      onClick={() => openAddSheet(hasAccounts ? 'transfer' : 'account')}
+                    >
+                      Make your first transfer
+                    </button>
+                  </div>
+                ) : (
                   <ul className="card-list">
                         {(transfersAll ? transfersByWhen : transfersByWhen.slice(0, TRANSFERS_SHOWN)).map((t) => {
                           const from = transferSide(t.fromId);
@@ -4418,15 +5381,13 @@ export default function App() {
               <div className="goals">
                 <div className="card-title-row">
                   <h2>Savings goals</h2>
-                  {data.goals.length === 0 ? (
-                    <p className="card-empty">No savings goals yet.</p>
-                  ) : (
+                  {data.goals.length > 0 && (
                     <span className="num muted">
                       {fmt(round2(data.goals.reduce((sum, g) => sum + goalProgress(g).saved, 0)))} set aside
                     </span>
                   )}
                 </div>
-                {data.goals.length > 0 && (
+                {data.goals.length > 0 ? (
                   <ul className="card-list">
                     {data.goals.map((goal) => {
                       const progress = goalProgress(goal);
@@ -4546,6 +5507,19 @@ export default function App() {
                       );
                     })}
                   </ul>
+                ) : (
+                  <div className="empty-state">
+                    <span className="empty-state-icon" aria-hidden="true">
+                      <PiggyBank size={20} strokeWidth={2} />
+                    </span>
+                    <div className="empty-state-copy">
+                      <strong>No savings goals yet</strong>
+                      <p>Set money aside for something you are saving toward.</p>
+                    </div>
+                    <button type="button" className="btn ink" onClick={() => openAddSheet('goal')}>
+                      Create a savings goal
+                    </button>
+                  </div>
                 )}
                 {data.goals.length > 0 && (
                   <p className="hint">
@@ -4555,6 +5529,8 @@ export default function App() {
                 )}
               </div>
             </section>
+            <ScrollRail target={accountsScrollEl} />
+            </div>
           )}
 
           {isSettings && (
@@ -4875,7 +5851,7 @@ export default function App() {
           )}
         </div>
 
-      </main>
+      </Shell>
 
       <div className="live-slot" role="status">
         {undo ? (
