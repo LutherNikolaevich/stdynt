@@ -549,10 +549,6 @@
     view-transition-name: fab;
   }
 
-  .bottom-nav {
-    view-transition-name: bottom-nav;
-  }
-
   .cat-layout {
     view-transition-name: month-body;
   }
