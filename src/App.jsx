@@ -3487,6 +3487,7 @@ export default function App() {
           ) : (
             <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
           )}
+          <span className="fab-label">{fabOpen ? 'Close' : FAB_LABELS[view]}</span>
           {!fabOpen && <kbd className="nav-kbd" aria-hidden="true">N</kbd>}
         </button>
       </>
@@ -3498,6 +3499,7 @@ export default function App() {
         aria-keyshortcuts="N"
       >
         <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
+        <span className="fab-label">{FAB_LABELS[view]}</span>
         <kbd className="nav-kbd" aria-hidden="true">N</kbd>
       </button>
     )
