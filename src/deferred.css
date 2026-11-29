@@ -431,8 +431,8 @@
   @keyframes toast-in {
     0% {
       opacity: 0;
-      transform: translateY(-140%) rotate(-0.6deg);
-      clip-path: inset(100% 0 0 0 round 18px);
+      transform: translateY(140%) rotate(-0.6deg);
+      clip-path: inset(0 0 100% 0 round 18px);
     }
 
     60% {
@@ -448,7 +448,7 @@
 
   @keyframes toast-out {
     to {
-      transform: translateY(-14px) rotate(-0.6deg);
+      transform: translateY(14px) rotate(-0.6deg);
       opacity: 0;
       filter: blur(3px);
     }
@@ -1587,6 +1587,11 @@
     .app,
     .app.view-settings {
       padding-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px));
+    }
+
+    .toast {
+      top: auto;
+      bottom: calc(var(--nav-h) + 5rem + var(--safe-b));
     }
 
     .fab.compact {

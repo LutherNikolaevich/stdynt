@@ -361,6 +361,7 @@ window.addEventListener('beforeinstallprompt', setInstallPrompt);
 window.addEventListener('appinstalled', () => setInstallPrompt(null));
 const IOS_NOT_INSTALLED = navigator.standalone === false;
 const INSTALL_HINT_KEY = 'stdynt_install_hint_off';
+const BACKUP_NUDGE_KEY = 'stdynt_backup_nudge';
 const readInstallHintOff = () => {
   try {
     return localStorage.getItem(INSTALL_HINT_KEY) === '1';
@@ -1301,13 +1302,25 @@ export default function App() {
   const backupNotifiedRef = useRef(false);
   useEffect(() => {
     if (!backupDue || backupNotifiedRef.current || notice || undo) return;
+    let nudgedOn = '';
+    try {
+      nudgedOn = localStorage.getItem(BACKUP_NUDGE_KEY) || '';
+    } catch {
+      /* storage may be blocked */
+    }
+    if (nudgedOn === todayStr) return;
     backupNotifiedRef.current = true;
+    try {
+      localStorage.setItem(BACKUP_NUDGE_KEY, todayStr);
+    } catch {
+      /* storage may be blocked */
+    }
     say(
       lastBackup
         ? `Time for your weekly backup. Last one was ${stampDate(lastBackup).toLowerCase().replace(/^0/, '')}.`
         : 'No backup yet. Back one up from Settings.'
     );
-  }, [backupDue, notice, undo, lastBackup]);
+  }, [backupDue, notice, undo, lastBackup, todayStr]);
 
   const owed = data.debts.filter((d) => d.type === 'i_owe');
   const owedToMe = data.debts.filter((d) => d.type !== 'i_owe');
@@ -4329,12 +4342,11 @@ export default function App() {
                   })}
                 </ul>
               )}
+              {hasAccounts && (
               <div className="transfers">
                 <div className="card-title-row">
                   <h2>Transfers</h2>
-                  {(!hasAccounts || transfersByWhen.length === 0) && (
-                    <p className="card-empty">{hasAccounts ? 'No transfers yet.' : 'No accounts yet.'}</p>
-                  )}
+                  {transfersByWhen.length === 0 && <p className="card-empty">No transfers yet.</p>}
                 </div>
                 {transfersByWhen.length > 0 && (
                   <ul className="card-list">
@@ -4402,6 +4414,7 @@ export default function App() {
                       </button>
                     )}
               </div>
+              )}
               <div className="goals">
                 <div className="card-title-row">
                   <h2>Savings goals</h2>
