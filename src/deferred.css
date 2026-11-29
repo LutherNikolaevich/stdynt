@@ -2648,8 +2648,7 @@
     min-height: 0;
   }
 
-  .scroll-shell > .loan-table-wrap,
-  .scroll-shell > .cat-scroll-body {
+  .scroll-shell > .loan-table-wrap {
     flex: 1 1 auto;
     min-height: 0;
   }
@@ -2763,7 +2762,6 @@
      scrollbar-width/color would make Chromium ignore them and fall back to the
      overlay bar. */
   .loan-table-wrap::-webkit-scrollbar,
-  .cat-scroll-body::-webkit-scrollbar,
   .subs-table-wrap::-webkit-scrollbar,
   .history-table-wrap::-webkit-scrollbar {
     width: 10px;
@@ -2771,7 +2769,6 @@
   }
 
   .loan-table-wrap::-webkit-scrollbar-track,
-  .cat-scroll-body::-webkit-scrollbar-track,
   .subs-table-wrap::-webkit-scrollbar-track,
   .history-table-wrap::-webkit-scrollbar-track {
     background: var(--ground-deep);
@@ -2779,7 +2776,6 @@
   }
 
   .loan-table-wrap::-webkit-scrollbar-thumb,
-  .cat-scroll-body::-webkit-scrollbar-thumb,
   .subs-table-wrap::-webkit-scrollbar-thumb,
   .history-table-wrap::-webkit-scrollbar-thumb {
     border: 2px solid var(--ground-deep);
@@ -2788,53 +2784,13 @@
   }
 
   .loan-table-wrap::-webkit-scrollbar-thumb:hover,
-  .cat-scroll-body::-webkit-scrollbar-thumb:hover,
   .subs-table-wrap::-webkit-scrollbar-thumb:hover,
   .history-table-wrap::-webkit-scrollbar-thumb:hover {
     background: var(--text-3);
   }
 
-  /* Categories: the month header stays put and the donut, legend and trend
-     scroll inside the card, which is capped to the window. */
-  @media (width >= 1000px) {
-    .cat-card.card.pad {
-      display: flex;
-      flex-direction: column;
-      max-height: calc(100dvh - 10rem);
-      min-height: 0;
-      padding-bottom: 0;
-    }
-
-    .cat-scroll-head {
-      flex: none;
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      background: var(--panel);
-    }
-
-    .cat-scroll-body {
-      flex: 1 1 auto;
-      min-height: 0;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      scrollbar-gutter: stable;
-      padding-block: var(--space-2) var(--space-5);
-      padding-inline-end: 14px;
-    }
-  }
-
-  /* Accounts is one long card too, so it gets the same cap at the fold and
-     scrolls inside itself instead of being sliced by the window edge. */
-  @media (width >= 1000px) {
-    .accounts-shell > .accounts-card {
-      flex: 1 1 auto;
-      min-height: 0;
-      max-height: calc(100dvh - 10rem);
-      overflow-y: auto;
-      overscroll-behavior: contain;
-    }
-  }
+  /* Accounts and Categories are plain cards in the page flow: the document is
+     the only scroll region. */
 
   /* Below the desktop shell the page itself is the scroll region, so give it a
      scrollbar that stays visible instead of a macOS overlay that appears only

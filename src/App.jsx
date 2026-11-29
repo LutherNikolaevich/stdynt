@@ -811,12 +811,13 @@ export default function App() {
   const [settingsFormKey, setSettingsFormKey] = useState(0);
   const [historyNearRef, historyNear] = useNearViewport();
   const [trendNearRef, trendNear] = useNearViewport();
-  const [catScrollEl, setCatScrollEl] = useState(null);
+
   const [loanScrollEl, setLoanScrollEl] = useState(null);
   const [subsScrollEl, setSubsScrollEl] = useState(null);
   const [historyScrollEl, setHistoryScrollEl] = useState(null);
-  const [accountsScrollEl, setAccountsScrollEl] = useState(null);
+
   useFoldOffset(historyScrollEl);
+
   // The History table needs the full-width panel, which starts at the one-shell
   // breakpoint; below it the panel is a narrow column and keeps its list.
   const tableLayout = useMediaMatch('(min-width: 1280px)');
@@ -4232,8 +4233,7 @@ export default function App() {
                 </button>
               </div>
               </div>
-              <div className="scroll-shell">
-              <div className="cat-scroll-body" ref={setCatScrollEl}>
+              <div className="cat-scroll-body">
               {periodOffset === 0 && subsPending > 0 && (
                 <p className="card-note">
                   Plus <span className="num">{fmt(subsPending)}</span> in subscriptions, counted in the month total.
@@ -4353,8 +4353,6 @@ export default function App() {
                   {monthlyBudget > 0 && <p className="card-note">The dashed line is your monthly budget.</p>}
                 </div>
               )}
-              </div>
-              <ScrollRail target={catScrollEl} />
               </div>
             </section>
           )}
@@ -5059,8 +5057,7 @@ export default function App() {
           )}
 
           {view === 'accounts' && (
-            <div className="scroll-shell accounts-shell">
-            <section className="card pad accounts-card" ref={setAccountsScrollEl}>
+            <section className="card pad accounts-card">
               <div className="card-title-row">
                 <h1>Accounts</h1>
                 {!hasAccounts && <p className="card-empty">No accounts yet. Add one to start tracking balances.</p>}
@@ -5531,8 +5528,6 @@ export default function App() {
                 )}
               </div>
             </section>
-            <ScrollRail target={accountsScrollEl} />
-            </div>
           )}
 
           {isSettings && (
