@@ -5,5 +5,23 @@ docs/
 .superpowers/
 .freebuff/
 
+# dev notes, not shipped
+DESIGN.md
+PRODUCT.md
+PERFORMANCE.txt
+UX.md
+prompt.md
+
+# local/env/editor
+.env
+.env.*
+.vite/
+coverage/
+playwright-report/
+test-results/
+*.log
 .DS_Store
+.idea/
+.vscode/
+
 freebuff-chat-*.md
