@@ -589,6 +589,12 @@ function MoneyFit({ parts, sym, className = '' }) {
 
 const Money = ({ value, sym, sign }) => <MoneyFit sym={sym} parts={[{ value, sign }]} />;
 
+const Mark = ({ dir }) => (
+  <span className="u-mark" aria-hidden="true">
+    {dir === 'out' ? '→' : dir === 'in' ? '←' : dir > 0 ? '▲' : '▼'}
+  </span>
+);
+
 // A scroll region that is only partly visible needs a cue, and macOS draws no
 // scrollbar until the wheel turns. This rail tracks the region's real scroll
 // position and stays out of the way when the platform draws a bar itself, so a
