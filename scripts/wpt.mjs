@@ -1,14 +1,3 @@
-// WebPageTest run for the deployed app.
-//
-//   WPT_API_KEY=... WPT_URL=https://stdynt.example node scripts/wpt.mjs
-//
-// Optional: WPT_LOCATION (default Dulles_MotoG4), WPT_RUNS (default 3).
-// Get a key at https://www.webpagetest.org/getkey.php; the free tier is
-// rate-limited, which is why this is a manual command and not part of CI.
-//
-// The run asks for three runs on a Moto G4 over 4G with video and the
-// Lighthouse pass on, then prints the median of the filmstrip metrics — the
-// same numbers the WebPageTest result page leads with.
 
 const key = process.env.WPT_API_KEY;
 const target = process.env.WPT_URL;
@@ -80,8 +69,6 @@ for (;;) {
   console.log(`\ntest ${testId}`);
   for (const [label, value] of rows) console.log(`  ${label.padEnd(26)} ${value}`);
 
-  // The app is same-origin, so a third party in a build without consent
-  // configured is a regression.
   const listed = Array.isArray(summary.requests) ? summary.requests : [];
   const origin = new URL(target).origin;
   const thirdParty = listed.filter((r) => {

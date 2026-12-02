@@ -1,21 +1,3 @@
-// Browser-based performance audit for the built app.
-//
-//   npm run build && node scripts/audit.mjs [--url http://localhost:3000] [--no-throttle]
-//
-// Without --url it serves ./dist itself, brotli files included, so the numbers
-// match what Vercel ships. It then loads the app in Chromium at a 390x844 phone
-// viewport with a 4x CPU slowdown and a slow 4G profile, and reports the
-// paint metrics, layout shift, the worst interaction (INP), DOM size, the
-// critical request chain, and every third-party request (there should be none
-// without consent).
-//
-// It fails the run when a Core Web Vital is over budget (FCP 1.8s, LCP 2.5s,
-// CLS 0.1, INP 200ms), when the full load takes over 3s, or when an interaction
-// it needs to tap can no longer be found.
-//
-// Service workers are blocked: this measures the first visit, where the network
-// is the whole story. Later visits are served from the cache and are not a
-// network problem.
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -43,7 +25,6 @@ const serveDist = async () => {
   const root = resolve('dist');
   const server = createServer(async (req, res) => {
     const wanted = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    // A second document to navigate to, for the back/forward cache check.
     if (wanted === '/__away.html') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end('<!doctype html><title>away</title><p>away</p>');
@@ -57,7 +38,6 @@ const serveDist = async () => {
     try {
       if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     } catch {
-      // fall through to the read below, which 404s
     }
     try {
       const accepts = String(req.headers['accept-encoding'] || '');
@@ -118,8 +98,6 @@ if (!flag('--no-throttle')) {
 
 await page.addInitScript(() => {
   window.__perf = { lcp: 0, lcpEl: '', cls: 0, shifts: [], unloadListeners: [], interactions: new Map() };
-  // `unload` (and, for the cache, `beforeunload`) makes a page ineligible for
-  // the back/forward cache. Record any registration so the audit can fail.
   const on = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (type, ...rest) {
     if (type === 'unload' || type === 'beforeunload') window.__perf.unloadListeners.push(type);
@@ -136,9 +114,6 @@ await page.addInitScript(() => {
           : 'text';
     }
   }).observe({ type: 'largest-contentful-paint', buffered: true });
-  // Event Timing: one entry per interaction (plus per-event ones that share an
-  // interactionId). The interaction's duration is input delay + handler +
-  // presentation, which is what INP scores, so keep the worst per interaction.
   new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
       if (!entry.interactionId) continue;
@@ -165,8 +140,6 @@ await page.addInitScript(() => {
 await page.goto(url, { waitUntil: 'load' });
 await page.waitForTimeout(2500);
 
-// Read the metrics before touching the app: switching views animates, and
-// those shifts belong to navigation, not to the first load.
 const report = await page.evaluate(() => {
   const nav = performance.getEntriesByType('navigation')[0];
   const paint = Object.fromEntries(performance.getEntriesByType('paint').map((p) => [p.name, p.startTime]));
@@ -192,10 +165,6 @@ const report = await page.evaluate(() => {
   };
 });
 
-// INP: tap the controls a first-time visitor actually meets, in the order they
-// meet them (open the allowance step, go back, dismiss the intro, switch tabs,
-// open the add sheet and close it). Each tap's Event Timing entry is read by
-// the page's observer above; the worst one is the interaction number.
 const taps = [
   ['allowance step', 'dialog[open] .btn.ink'],
   ['step back', 'dialog[open] .text-btn'],
@@ -227,8 +196,6 @@ const inp = await page.evaluate(() => {
   };
 });
 
-// The app renders one view at a time, so the DOM cost is per screen: sample
-// each one and report the worst.
 const routes = ['today', 'categories', 'subs', 'loans', 'accounts', 'settings'];
 const dom = [];
 for (const route of routes) {
@@ -240,9 +207,6 @@ for (const route of routes) {
 }
 const heaviest = dom.reduce((a, b) => (b.nodes > a.nodes ? b : a));
 
-// What blocks the first render is decided by the markup, not by network
-// priority: a module script is deferred, and a stylesheet with a
-// non-matching media is not render-blocking.
 const html = (await (await fetch(url)).text()).replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
 const renderBlocking = [];
 for (const tag of html.match(/<(?:script|link)\b[^>]*>/g) || []) {
@@ -253,11 +217,6 @@ for (const tag of html.match(/<(?:script|link)\b[^>]*>/g) || []) {
   }
 }
 
-// Leave the app with a full navigation and come back with the browser's Back
-// button, then ask the new document whether it was resumed from memory and
-// whether the scroll position came back with it.
-// Everything up to here is the first visit; the cache test below navigates
-// away and back, and its requests do not belong in the chain report.
 const firstVisitRequests = requests.slice();
 const awayUrl = new URL('__away.html', url).href;
 await page.goto(url, { waitUntil: 'load' });
@@ -294,8 +253,6 @@ const total = firstVisitRequests.reduce((sum, r) => sum + (r.bytes || 0), 0);
 await browser.close();
 local?.server.close();
 
-// The brief's thresholds: FCP 1.8s, LCP 2.5s, CLS 0.1, INP 200ms, and a full
-// load under 3s. These are the numbers the run fails on, not decoration.
 const BUDGETS = { fcp: 1800, lcp: 2500, cls: 0.1, inp: 200, load: 3000 };
 
 const rows = [

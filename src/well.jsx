@@ -5,9 +5,6 @@ import { prefersReducedMotion } from './perf.jsx';
 const TAP_STRENGTH = 0.9;
 const DRAG_STRENGTH = 6;
 
-// Ask the canvas to resolve a token colour to sRGB. Tokens are authored in
-// oklch(), so measuring their digits would read L, C and H as if they were R,
-// G and B; painting one pixel gives back the real triplet.
 const resolveRgb = (() => {
   const ctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
   return (cssColor) => {
@@ -50,8 +47,6 @@ const LiquidWell = ({ level }) => {
     let visible = true;
     let raf = 0;
     let last = 0;
-    // The CSS level has already painted and settled by the time this chunk
-    // runs, so start where it is instead of rising from empty a second time.
     let shown = levelRef.current;
     let width = 0;
     let height = 0;

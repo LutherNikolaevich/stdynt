@@ -80,8 +80,6 @@ import {
 import { ConsentCard } from './ConsentBanner.jsx';
 import Shell from './Shell.jsx';
 
-// The liquid canvas is an enhancement over the CSS level, so it loads as its
-// own chunk and starts after the first screen is already up.
 const LiquidWell = React.lazy(() => import('./well.jsx'));
 
 const CURRENCIES = [
@@ -109,8 +107,6 @@ const ZERO_DECIMAL_CURRENCIES = new Set(['¥', '₩', '₫', 'Rp']);
 
 const STORAGE_KEY = 'stdynt_data_v1';
 
-// Category inks: one shared lightness (78%) and chroma (0.1), hue only varies,
-// so no category reads heavier than another in the donut or legend.
 const INKS = [
   'oklch(78% 0.1 289deg)',
   'oklch(78% 0.1 58deg)',
@@ -123,7 +119,6 @@ const INKS = [
 ];
 const UNKNOWN_INK = 'oklch(70% 0.049 125deg)';
 
-// Old saves carry the previous hex palette; map each onto its new oklch ink.
 const LEGACY_INKS = {
   '#aaa2e6': INKS[0],
   '#e0a273': INKS[1],
@@ -459,8 +454,6 @@ function Fold({ id, label, open, onToggle, summary, className = '' }) {
   );
 }
 
-// Tracks a media query so a layout can swap when the viewport crosses it, not
-// only on the next render.
 const useMediaMatch = (query) => {
   const [match, setMatch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
   useEffect(() => {
@@ -476,9 +469,6 @@ const useMediaMatch = (query) => {
 
 const useWideScreen = () => useMediaMatch('(min-width: 1000px)');
 
-// A scroll region that sits below other content has to stop at the fold, and
-// only the layout knows where it starts. Writing that offset as a custom
-// property lets CSS size it to the rest of the window.
 const useFoldOffset = (el) => {
   useEffect(() => {
     if (!el) return undefined;
@@ -595,17 +585,12 @@ const Mark = ({ dir }) => (
   </span>
 );
 
-// A scroll region that is only partly visible needs a cue, and macOS draws no
-// scrollbar until the wheel turns. This rail tracks the region's real scroll
-// position and stays out of the way when the platform draws a bar itself, so a
-// cut list always reads as scrollable rather than broken.
 function ScrollRail({ target }) {
   const [rail, setRail] = useState(null);
   useEffect(() => {
     const el = target;
     if (!el) return undefined;
     const update = () => {
-      // A classic (non-overlay) scrollbar is already a visible cue.
       if (el.offsetWidth - el.clientWidth > 0) {
         setRail(null);
         return;
@@ -824,12 +809,8 @@ export default function App() {
 
   useFoldOffset(historyScrollEl);
 
-  // The History table needs the full-width panel, which starts at the one-shell
-  // breakpoint; below it the panel is a narrow column and keeps its list.
   const tableLayout = useMediaMatch('(min-width: 1280px)');
 
-  // The liquid canvas is an enhancement: let the first screen paint its level
-  // from CSS first, then fetch and start the canvas when the browser is idle.
   const [wellReady, setWellReady] = useState(false);
   useEffect(() => {
     const start = () => setWellReady(true);
@@ -1070,10 +1051,6 @@ export default function App() {
         window.location.hash = `/${lastMoneyViewRef.current}`;
       }
     };
-    // A page restored from the back/forward cache keeps its React state, but
-    // the browser restores no scroll position for it because the line above
-    // made restoration manual. Save the position on the way out and put it
-    // back when the page resumes from memory.
     const onPageHide = () => {
       scrollMemoRef.current[viewRef.current] = window.scrollY;
     };
@@ -1355,8 +1332,6 @@ export default function App() {
   });
   const totalMonthlyCommitted = spentMonthlyExpenses + subsPending;
   const monthAvailable = monthlyBudget + incomeMonthly + movedMonthly;
-  // monthAvailable can reach 0 when transfers move the whole budget to an
-  // account; dividing by it printed "NaN% used".
   const percentMonthlyUsed =
     monthlyBudget > 0 && monthAvailable > 0
       ? (totalMonthlyCommitted / monthAvailable) * 100
@@ -1440,10 +1415,6 @@ export default function App() {
     });
   };
 
-  // Both sorts group into days, because the desktop table is always a day
-  // table. The Map keeps the order of first appearance: newest day first for
-  // "By date", and the day of the most recently added entry first for
-  // "Recently added".
   const historyDays = [];
   const dayByDate = new Map();
   for (const e of historyEntries) {
@@ -1464,10 +1435,6 @@ export default function App() {
   const dayWindow = useWindowedRows(historyDaysShown.length, { resetKey: `d:${historyWindowKey}` });
   const rowWindow = useWindowedRows(historyRowsShown.length, { resetKey: `r:${historyWindowKey}` });
   const dayOpen = (date) => historyFiltered !== dayToggles.has(date);
-  // The desktop table windows whole days: each day is one `<tbody>`, so an
-  // expanded day contributes its entries to that day's measured height. Opening
-  // a day does not reset the window, so the row under the pointer stays put;
-  // the next scroll pass remeasures the taller day.
   const tableWindow = useWindowedRows(historyDays.length, {
     resetKey: `t:${historyWindowKey}`
   });
@@ -1478,7 +1445,6 @@ export default function App() {
       else next.add(date);
       return next;
     });
-  // Up/Down move between mounted day rows, Enter (or Space) expands one.
   const onHistoryRowKey = (e, date) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -1506,14 +1472,12 @@ export default function App() {
     try {
       nudgedOn = localStorage.getItem(BACKUP_NUDGE_KEY) || '';
     } catch {
-      /* storage may be blocked */
     }
     if (nudgedOn === todayStr) return;
     backupNotifiedRef.current = true;
     try {
       localStorage.setItem(BACKUP_NUDGE_KEY, todayStr);
     } catch {
-      /* storage may be blocked */
     }
     say(
       lastBackup
@@ -2006,8 +1970,6 @@ export default function App() {
     );
   };
 
-  // The desktop table's expanded entry: every field the row carries — time,
-  // note, category, account and amount — on one line.
   const renderHistoryEntry = (exp) => {
     const isIncome = exp.kind === 'income';
     const meta = [exp.note ? (isIncome ? 'Income' : exp.category) : '', accountLabel(exp.accountId), parseEntryClock(exp)]
@@ -2228,8 +2190,6 @@ export default function App() {
       hasAccounts ? readAccountId(e.target.elements.accountId) : sub.accountId
     );
     if (fields.billingDay !== sub.billingDay && isDateStr(sub.lastLogged) && sub.lastLogged.slice(0, 7) === todayStr.slice(0, 7)) {
-      // Move lastLogged onto the new billing day, but only when that day has
-      // already passed this month: a later day is still an unpaid bill.
       const t = parseDate(todayStr);
       const day = Math.min(Number(fields.billingDay) || 1, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate());
       const due = toDateStr(new Date(t.getFullYear(), t.getMonth(), day));
@@ -3227,7 +3187,6 @@ export default function App() {
 
       const before = data;
       const apply = () => {
-        // Keep the save this replaces: the undo toast is only on screen for 5s.
         try {
           localStorage.setItem(`${STORAGE_KEY}_preimport`, JSON.stringify(before));
         } catch {
@@ -3336,9 +3295,6 @@ export default function App() {
   const renderDonut = () => {
     const radius = 62;
     const circum = 2 * Math.PI * radius;
-    // The inks all clear 6:1 on the panel, so no two can differ by more than
-    // 2.24:1 and hue alone is a weak separator. The gap, not the hue, is what
-    // draws the boundary between slices (DESIGN.md, Categories view).
     const gap = pieEntries.length > 1 ? 3.5 : 0;
     const ringR = 84;
     const ringScale = ringR / radius;
@@ -3514,7 +3470,6 @@ export default function App() {
 
   const dueLabel = (ds) => (ds.slice(0, 4) === todayStr.slice(0, 4) ? shortDay(ds) : `${shortDay(ds)} ${ds.slice(0, 4)}`);
 
-  // Shared by the phone cards and the desktop table: one loan's detail panel.
   const loanPanel = (debt, sum) => {
     const left = sum.remaining;
     const payments = Array.isArray(debt.payments) ? debt.payments : [];

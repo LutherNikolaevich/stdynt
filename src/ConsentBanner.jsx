@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { analyticsEnabled, getChoice, setChoice, subscribeChoice } from './consent.js';
 
-// Consent is asked once, in the app's own voice, and can be changed later from
-// Settings. Rendered only when VITE_GA_ID is configured.
 export default function ConsentBanner() {
   const [choice, setLocal] = useState(getChoice);
 

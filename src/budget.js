@@ -113,8 +113,6 @@ export function computeBudget({ settings, expenses, income, todayStr }) {
   const dayRows = [];
   let carry = base;
   if (hasDaily) {
-    // shortcut: history renders the last week plus the base row, so older days
-    // only feed the carry. Rebuild the rows when history shows more.
     const windowStart = daysBetween(start, todayStr) > HISTORY_DAY_ROWS ? addDays(todayStr, -HISTORY_DAY_ROWS) : start;
     for (let ds = start; ds < todayStr; ds = addDays(ds, 1)) {
       const spent = spentBy.get(ds) || 0;
@@ -224,9 +222,6 @@ export const dueBillingDates = (sub, todayStr) => {
   return out;
 };
 
-// The next time this subscription bills on or after today. Mirrors the
-// month-end clamping used by dueBillingDates, so the 31st bills on the 30th
-// in a short month and the countdown matches the amount actually charged.
 export const nextBillDate = (sub, todayStr) => {
   const day = Math.round(Number(sub.billingDay));
   if (!(day >= 1 && day <= 31) || sub.paused) return null;

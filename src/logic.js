@@ -66,8 +66,6 @@ export const restoreAccount = (d, account, index, links) => {
   };
 };
 
-// Adding, editing or deleting an entry in the carry window moves the rolling
-// base by the same amount, so "available today" stays put.
 export const applyEntryChange = (d, kind, before, after, todayStr, index = 0) => {
   const key = kind === 'income' ? 'income' : 'expenses';
   let list = d[key];

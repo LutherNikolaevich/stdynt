@@ -6,22 +6,14 @@ import App, { announceNewBuild } from './App.jsx';
 import ConsentBanner from './ConsentBanner.jsx';
 import { initConsent } from './consent.js';
 
-// Declares the Consent Mode v2 defaults before any Google tag can exist.
 initConsent();
 
-// Critical styles are inlined in the document. The rest of the app's CSS is
-// linked with media="print" so the browser fetches it without blocking the
-// first paint; switching the media to "all" applies it once the shell is up.
 document.querySelector('link[data-deferred-css]')?.setAttribute('media', 'all');
 
 for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
   document.addEventListener(type, (event) => event.preventDefault());
 }
 
-// A long press on a touch screen asks the browser for its own menu — text
-// selection, "open link in new tab", save image — which covers the app even
-// when the text itself is not selectable. Keep the menu on text fields, where
-// it is the paste and cursor UI, and leave mouse right clicks alone.
 const TEXT_ENTRY = 'input, textarea, select, [contenteditable], [contenteditable] *';
 document.addEventListener('contextmenu', (event) => {
   if (event.pointerType === 'mouse') return;
@@ -151,9 +143,6 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') return;
-    // An update is applied with a navigation, so it waits until the page is
-    // visible again. Reloading while hidden would evict a page the browser
-    // could otherwise keep in its back/forward cache for the trip back.
     if (newBuildReady && !busy()) {
       window.location.reload();
       return;

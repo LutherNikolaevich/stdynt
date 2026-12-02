@@ -1,12 +1,3 @@
-// Reads a WOFF2 file directly (no font library) and reports the axes and the
-// metrics needed to build a fallback @font-face with size-adjust overrides.
-//
-//   node scripts/font-metrics.mjs node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wdth-normal.woff2
-//
-// WOFF2 layout: a 48-byte header, a table directory with UIntBase128 lengths,
-// then one Brotli stream holding every table back to back. glyf/loca are
-// transformed (and so have a second length in the directory); the rest are
-// stored as-is, which is all head/hhea/OS-2/fvar need.
 
 import { readFileSync } from 'node:fs';
 import { brotliDecompressSync } from 'node:zlib';
@@ -93,16 +84,7 @@ if (slice.fvar) {
   }
 }
 
-// Fallback numbers for Arial/Helvetica, the metrically closest local face on
-// phones and desktops. Next.js's fallback-metric algorithm, in the same order.
 const FALLBACK = { upm: 2048, ascender: 1854, descender: -434, lineGap: 67, avgWidth: 904 };
-// size-adjust scales the local fallback so a line of it is as wide as the same
-// line in the webfont; the ascent/descent overrides are then divided by it so
-// the fallback's line box keeps the webfont's height at that scale.
-// An estimate only. This font reports an OS/2 xAvgCharWidth (548/1000) wider
-// than its glyphs actually measure, so the real size-adjust was measured in a
-// browser against the fallback face (107.02%); see src/font.css. The ascent
-// and descent numbers below are exact.
 const sizeAdjust = avgWidth / upm / (FALLBACK.avgWidth / FALLBACK.upm);
 const percent = (n) => `${(n * 100).toFixed(2)}%`;
 

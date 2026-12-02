@@ -6,13 +6,8 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 
-// Replaced by inlineCriticalCss with the hash of the inlined <style> block.
 const STYLE_HASH = '__CRITICAL_CSS_HASH__';
 
-// The Google tag is only ever loaded after consent (src/consent.js), and only
-// when a measurement ID is configured. Keeping its origins out of the policy
-// otherwise means a build with no analytics can never reach Google, even if a
-// bug did try.
 const GA_ID = String(process.env.VITE_GA_ID || '').trim();
 const analytics = GA_ID
   ? {
@@ -101,16 +96,6 @@ const minifyCssAssets = () => ({
   }
 });
 
-// Critical CSS (tokens, reset, the shell, and every rule the first screen
-// paints) is inlined into the head so the first paint needs no stylesheet
-// request. Everything else is a second stylesheet linked with media="print":
-// the browser fetches it without blocking rendering, a preload raises its
-// priority, and main.jsx switches the media to "all" once the app mounts. The
-// <style> element needs a CSP hash to run under style-src 'self', and that hash
-// covers the exact text between the tags — so the HTML is rewritten here, after
-// Vite has written both files, rather than through transformIndexHtml. The
-// inlined .css file is deleted so it is not shipped and not precached as dead
-// weight.
 const inlineCriticalCss = () => {
   let outDir = 'dist';
   return {
@@ -131,8 +116,6 @@ const inlineCriticalCss = () => {
           if (body.includes('</style')) {
             throw new Error(`Cannot inline ${href}: it contains a </style sequence`);
           }
-          // The CSS file's relative url()s would resolve against the document
-          // once it is inlined, so rebase them on the stylesheet's directory.
           const cssDir = relative(outDir, dirname(file)).split(sep).join('/');
           const rebased = cssDir
             ? body.replace(
@@ -162,7 +145,6 @@ const inlineCriticalCss = () => {
 
       const scripts = [];
       html = html.replace(/[ \t]*<script\b[^>]*\btype="module"[^>]*><\/script>[ \t]*\n?/g, (tag) => {
-        // The entry script paints the first screen, so ask for it first.
         scripts.push(tag.trim().replace('<script ', '<script fetchpriority="high" '));
         return '';
       });
@@ -201,8 +183,6 @@ const precompress = () => {
   };
 };
 
-// The dev server hands a bare .css request back as a JS module; `?direct`
-// makes it serve the stylesheet itself, which is what a <link> needs.
 const deferredCssDev = () => ({
   name: 'stdynt-deferred-css-dev',
   apply: 'serve',
@@ -220,11 +200,6 @@ const preloadFont = () => ({
     return [
       {
         tag: 'link',
-        // The first paint waits on the entry script, not on this font:
-        // the fallback face in font.css is metric-matched, so the text paints
-        // in it immediately and swaps with no shift. Asking for the font at a
-        // low priority keeps it from competing with the one render-blocking
-        // request for bandwidth on a slow connection.
         attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `./${font}`, crossorigin: '', fetchpriority: 'low' },
         injectTo: 'head'
       }
@@ -245,8 +220,6 @@ export default defineConfig({
     precacheManifest()
   ],
   build: {
-    // Maps are written next to the assets for error trackers to upload, with
-    // no sourceMappingURL comment, so browsers never fetch them for a visitor.
     sourcemap: 'hidden'
   },
   server: {

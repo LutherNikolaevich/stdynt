@@ -1,9 +1,6 @@
 import React from 'react';
 import { ArrowLeft, Settings } from 'lucide-react';
 
-// The one shell every screen renders inside: the header, the rail (a sidebar
-// on desktop, the bottom bar on phones) and the content area. Screens only
-// supply their content, so they all share the same width and left edge.
 export default function Shell({
   view,
   isSettings,

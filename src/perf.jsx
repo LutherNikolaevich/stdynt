@@ -3,17 +3,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// How far below the viewport's bottom edge a section may sit and still mount.
 const NEAR_MARGIN = 600;
 
-// Below-the-fold sections mount when they come within NEAR_MARGIN of the
-// viewport, so the first commit carries only what the first screen paints.
-// A section already on screen is mounted in the layout effect — before the
-// browser paints — so deferral never causes a flash where the content would
-// have been rendered anyway.
-//
-// The returned ref is a callback ref, not a ref object, so a section that is
-// mounted later (another view, a closed fold) is still observed.
 export const useNearViewport = (margin = NEAR_MARGIN) => {
   const [node, setNode] = useState(null);
   const [near, setNear] = useState(false);
@@ -45,14 +36,10 @@ export const useNearViewport = (margin = NEAR_MARGIN) => {
   return [setNode, near];
 };
 
-// Windowed rows: only the rows a visitor can see (plus a screen of overscan)
-// are in the document. The rest of the list is two empty spacers, so heights,
-// scroll position and native scrolling stay identical to the full list.
 const ROW_ESTIMATE = 48;
 const ROW_OVERSCAN = 900;
 const ROW_INITIAL = 40;
 
-// Index of the row that contains offset y (offsets is ascending, length count+1).
 const rowAt = (offsets, y) => {
   let lo = 0;
   let hi = offsets.length - 2;
@@ -70,7 +57,6 @@ export const useWindowedRows = (count, { estimate = ROW_ESTIMATE, overscan = ROW
   const [measured, setMeasured] = useState(0);
   const [win, setWin] = useState({ start: 0, end: Math.min(count, ROW_INITIAL) });
 
-  // A different list (other sort, other filter) starts from the estimate again.
   useLayoutEffect(() => {
     heightsRef.current.clear();
     setMeasured((v) => v + 1);
@@ -81,14 +67,11 @@ export const useWindowedRows = (count, { estimate = ROW_ESTIMATE, overscan = ROW
     const acc = new Float64Array(count + 1);
     for (let i = 0; i < count; i += 1) acc[i + 1] = acc[i] + (heightsRef.current.get(i) ?? estimate);
     return acc;
-    // `measured` bumps when a rendered row reports a height that differs.
   }, [count, estimate, measured]);
 
   useLayoutEffect(() => {
     if (!listEl || count === 0) return undefined;
     let frame = 0;
-    // A list can live inside its own scroll region (the desktop history table).
-    // Its window then follows that region, not the page.
     const scroller = listEl.closest('[data-scroll-region]');
 
     const update = () => {

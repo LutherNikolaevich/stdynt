@@ -1,5 +1,3 @@
-/* The critical sheet declares this order too. Repeating it here keeps the
-   order correct whichever sheet the browser parses first. */
 @layer reset, base, components, deferred, utilities;
 
 @layer deferred {
@@ -376,8 +374,6 @@
     outline-offset: -2px;
   }
 
-  /* The consent ask sits above Log expense and the nav dock, so the primary
-     action stays reachable while it is on screen. */
   .consent {
     position: fixed;
     z-index: 45;
@@ -549,14 +545,10 @@
     view-transition-name: fab;
   }
 
-  /* Named so the pane snapshot cannot paint over the bar while a view
-     changes; the bar stays in its own layer above it. */
   .bottom-nav {
     view-transition-name: nav;
   }
 
-  /* Old image dropped: the bar is translucent, so leaving it under the new
-     one shows a ghost of the pill on the tab that was just left. */
   ::view-transition-old(nav) {
     animation: none;
     display: none;
@@ -1664,8 +1656,6 @@
     }
   }
 
-  /* The universal reset is in src/index.css (critical), so it is in force
-     before this sheet applies; only what it cannot express stays here. */
   @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*),
     ::view-transition-old(*),
@@ -2021,15 +2011,11 @@
     margin: 0;
   }
 
-  /* Matches the history table breakpoint in App.jsx: below 1280px the panel
-     is a narrow column, so the toolbar stays stacked and the filter button
-     keeps driving the Show/sort fields. */
   @media (width >= 1280px) {
     .filters-btn {
       display: none;
     }
 
-    /* Search, Show and the sort switch read as one compact toolbar row. */
     .history-toolbar {
       display: flex;
       align-items: flex-end;
@@ -2070,8 +2056,6 @@
       min-width: 9rem;
     }
 
-    /* Size the switch to its labels; squeezed labels let the checked pill
-       sit under the wrong word and spill past the panel edge. */
     .history-filters .sort-seg {
       flex: none;
     }
@@ -2085,8 +2069,6 @@
       padding-inline: 0.875rem;
     }
 
-    /* The history table stops at the fold and scrolls on its own, with the
-       column header pinned, so a day row is never sliced by the window edge. */
     .history-table-wrap {
       margin-top: var(--space-3);
       max-height: max(10rem, calc(100dvh - var(--fold-top, 20rem) - 3.5rem));
@@ -2373,8 +2355,6 @@
     margin-top: var(--space-6);
   }
 
-  /* The chart area never shrinks into a sliver: 180px holds the amount ink,
-     the bars and the month labels at every width. */
   .trend-bars {
     display: flex;
     gap: var(--space-2);
@@ -2530,10 +2510,6 @@
   }
 }
 
-/* One desktop shell for every money screen. From 1280px the shell is centred
-   at 1200px (1360px on very wide windows) and the content area is a 12-column
-   grid with 24px gutters. Every region spans the full grid, so none of the
-   five screens can leave a lonely narrow card on one side. */
 @layer deferred {
   @media (width >= 1280px) {
     .app,
@@ -2586,17 +2562,12 @@
   }
 }
 
-/* Loans on desktop: the phone card list becomes a sortable data table with a
-   next-payments pane beside it. Below 1280px the table is not rendered, so
-   phones keep the compact stack of cards. */
 @layer deferred {
   .loans-desktop {
     display: none;
   }
 
   @media (width >= 1280px) {
-    /* The table needs the full window: at 1200px the rail leaves too little
-       room for seven columns, and the pane still keeps its 4 of 12. */
     .app.view-loans {
       max-width: 90rem;
       overflow-x: clip;
@@ -2614,8 +2585,6 @@
       align-items: start;
     }
 
-    /* The card is capped to the window and the table area inside it scrolls,
-       so the last row can never be sliced by the viewport fold. */
     .loans-main {
       display: flex;
       flex-direction: column;
@@ -2647,9 +2616,6 @@
     margin: 0.75rem 0 0.5rem;
   }
 
-  /* The table's own scroll region: sticky header on top, sticky summary row at
-     the bottom, and a scrollbar that is always drawn so a cut list reads as
-     scrollable instead of broken. */
   .loan-table-wrap {
     min-height: 12rem;
     overflow-y: auto;
@@ -2657,7 +2623,6 @@
     scrollbar-gutter: stable;
   }
 
-  /* The shell holds the scrollbar rail over the region it belongs to. */
   .scroll-shell {
     position: relative;
     display: flex;
@@ -2773,11 +2738,6 @@
     font-weight: 500;
   }
 
-  /* A scroll region only counts as a cue when its scrollbar is visible, so the
-     ones this app creates draw a classic bar instead of the platform's
-     auto-hiding overlay. Only the -webkit- pseudo-elements are used: setting
-     scrollbar-width/color would make Chromium ignore them and fall back to the
-     overlay bar. */
   .loan-table-wrap::-webkit-scrollbar,
   .subs-table-wrap::-webkit-scrollbar,
   .history-table-wrap::-webkit-scrollbar {
@@ -2806,12 +2766,6 @@
     background: var(--text-3);
   }
 
-  /* Accounts and Categories are plain cards in the page flow: the document is
-     the only scroll region. */
-
-  /* Below the desktop shell the page itself is the scroll region, so give it a
-     scrollbar that stays visible instead of a macOS overlay that appears only
-     while scrolling. */
   @media (width >= 1000px) {
     html::-webkit-scrollbar {
       width: 12px;
@@ -2828,8 +2782,6 @@
     }
   }
 
-  /* "Installments" breaks at its soft hyphen in the narrow column rather than
-     spilling across its neighbours. */
   .loan-table thead th:nth-child(5) {
     white-space: normal;
     hyphens: manual;
@@ -3202,9 +3154,6 @@
     font-size: var(--text-caption);
   }
 
-  /* Subscriptions: phones keep the card list above; the table and renewal
-     strip are the desktop answer to "when is my next bill, and how much
-     leaves this month?". */
   .subs-desktop {
     display: none;
   }
@@ -3533,9 +3482,6 @@
       border-bottom: 0;
     }
 
-    /* The shared flash marks a changed row with a ::before rule. On a table
-       row that pseudo-element becomes an anonymous extra cell and shifts
-       every column, so keep the flash background and drop the rule here. */
     .subs-table tr.row-fresh::before {
       content: none;
     }
