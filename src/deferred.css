@@ -549,6 +549,23 @@
     view-transition-name: fab;
   }
 
+  /* Named so the pane snapshot cannot paint over the bar while a view
+     changes; the bar stays in its own layer above it. */
+  .bottom-nav {
+    view-transition-name: nav;
+  }
+
+  /* Old image dropped: the bar is translucent, so leaving it under the new
+     one shows a ghost of the pill on the tab that was just left. */
+  ::view-transition-old(nav) {
+    animation: none;
+    display: none;
+  }
+
+  ::view-transition-new(nav) {
+    animation: none;
+  }
+
   .cat-layout {
     view-transition-name: month-body;
   }
