@@ -163,6 +163,11 @@ const DEFAULT_CATEGORIES = [
 const UPDATE_WAIT_MS = 20000;
 const LOAN_CATEGORY_ID = 'cat-loan';
 const SUB_CATEGORY_ID = 'cat-subscription';
+const ROW_SWIPE_THRESHOLD = 64;
+const ROW_LONG_PRESS_MS = 500;
+const ROW_LONG_PRESS_SLOP = 8;
+const ROW_AXIS_SLOP = 10;
+const ROW_SWIPE_LIMIT = 104;
 
 const nextInk = (categories) =>
   INKS.find((c) => !categories.some((cat) => cat.color === c)) || INKS[categories.length % INKS.length];
@@ -766,10 +771,18 @@ export default function App() {
   const [pickedCat, setPickedCat] = useState(null);
   const [periodOffset, setPeriodOffset] = useState(0);
   const [subMenuId, setSubMenuId] = useState(null);
+  const [rowMenu, setRowMenu] = useState(null);
+  const rowMenuRef = useRef(null);
+  const rowMenuRowRef = useRef(null);
+  const rowGestureRef = useRef(null);
+  const rowPressTimerRef = useRef(null);
+  const rowSuppressClickRef = useRef(false);
   useEffect(() => {
     if (view !== 'categories') setPeriodOffset(0);
     setFabOpen(false);
     setSubMenuId(null);
+    clearRowPress();
+    closeRowMenu({ focus: false });
   }, [view]);
 
   useEffect(() => {
@@ -1590,13 +1603,14 @@ export default function App() {
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   };
 
-  const openSheet = (exp = null, kind = 'expense') => {
+  const openSheet = (exp = null, kind = 'expense', options = {}) => {
+    const duplicating = !!options.duplicate;
     const liveToday = getLocalTodayStr();
     if (liveToday !== todayStr) setTodayStr(liveToday);
-    setEditing(exp || null);
+    setEditing(duplicating ? null : exp || null);
     setSheetKind(exp?.kind || kind);
     setSheetClosing(false);
-    setSheetWhenOpen(!!exp?.date && exp.date !== liveToday);
+    setSheetWhenOpen(!duplicating && !!exp?.date && exp.date !== liveToday);
     sheetRef.current?.showModal();
     requestAnimationFrame(() => {
       const form = sheetRef.current?.querySelector('form');
@@ -1607,8 +1621,8 @@ export default function App() {
         form.elements.amount.value = exp.amount;
         form.elements.category.value = exp.category || categories[0].name;
         form.elements.note.value = exp.note || '';
-        form.elements.date.value = exp.date || liveToday;
-        form.elements.time.value = parseEntryClock(exp) || '';
+        form.elements.date.value = duplicating ? liveToday : exp.date || liveToday;
+        form.elements.time.value = duplicating ? nowClock() : parseEntryClock(exp) || '';
         if (form.elements.accountId) form.elements.accountId.value = accountOf(exp.accountId) ? String(exp.accountId) : '';
       } else {
         const last = data.prefs.lastCategory;
@@ -1928,6 +1942,153 @@ export default function App() {
       ? removeWithUndo('income', exp, `Deleted ${exp.note || 'income'}, +${fmt(exp.amount)}.`)
       : removeWithUndo('expenses', exp, `Deleted ${exp.note || exp.category}, ${fmt(exp.amount)}.`);
 
+  const clearRowPress = () => {
+    if (!rowPressTimerRef.current) return;
+    clearTimeout(rowPressTimerRef.current);
+    rowPressTimerRef.current = null;
+  };
+
+  const resetRowGestureVisual = (row) => {
+    row.classList.remove('is-dragging');
+    row.style.removeProperty('--row-swipe');
+    row.style.removeProperty('--row-hint-opacity');
+  };
+
+  const suppressRowClick = () => {
+    rowSuppressClickRef.current = true;
+  };
+
+  const openRowMenu = (exp, row) => {
+    const rect = row.getBoundingClientRect();
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - 188));
+    const top = rect.bottom + 150 > window.innerHeight ? Math.max(8, rect.top - 150) : rect.bottom + 6;
+    rowMenuRowRef.current = row;
+    setRowMenu({ exp, top, left });
+  };
+
+  const closeRowMenu = ({ focus = true } = {}) => {
+    const row = rowMenuRowRef.current;
+    rowMenuRowRef.current = null;
+    setRowMenu(null);
+    if (!focus || !row?.isConnected) return;
+    row.querySelector('.row-open')?.focus({ preventScroll: true });
+  };
+
+  const startRowGesture = (exp, e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    rowSuppressClickRef.current = false;
+    if (e.target.closest?.('.row-del')) return;
+    clearRowPress();
+    if (rowGestureRef.current) resetRowGestureVisual(rowGestureRef.current.row);
+    const row = e.currentTarget;
+    const gesture = {
+      exp,
+      row,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      axis: null,
+      shift: 0,
+      longPress: false
+    };
+    rowGestureRef.current = gesture;
+    rowPressTimerRef.current = setTimeout(() => {
+      rowPressTimerRef.current = null;
+      if (rowGestureRef.current !== gesture || gesture.axis) return;
+      gesture.longPress = true;
+      suppressRowClick();
+      openRowMenu(exp, row);
+    }, ROW_LONG_PRESS_MS);
+  };
+
+  const moveRowGesture = (e) => {
+    const gesture = rowGestureRef.current;
+    if (!gesture || gesture.pointerId !== e.pointerId || gesture.longPress) return;
+    const dx = e.clientX - gesture.startX;
+    const dy = e.clientY - gesture.startY;
+    if (Math.abs(dx) >= ROW_LONG_PRESS_SLOP || Math.abs(dy) >= ROW_LONG_PRESS_SLOP) clearRowPress();
+    if (!gesture.axis) {
+      if (Math.abs(dx) < ROW_AXIS_SLOP && Math.abs(dy) < ROW_AXIS_SLOP) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        gesture.axis = 'y';
+        return;
+      }
+      gesture.axis = 'x';
+      gesture.row.classList.add('is-dragging');
+      gesture.row.setPointerCapture?.(gesture.pointerId);
+    }
+    if (gesture.axis !== 'x') return;
+    e.preventDefault();
+    gesture.shift = Math.max(-ROW_SWIPE_LIMIT, Math.min(ROW_SWIPE_LIMIT, dx));
+    gesture.row.style.setProperty('--row-swipe', `${gesture.shift}px`);
+    gesture.row.style.setProperty('--row-hint-opacity', String(Math.min(1, Math.abs(gesture.shift) / ROW_SWIPE_THRESHOLD)));
+  };
+
+  const endRowGesture = (e) => {
+    const gesture = rowGestureRef.current;
+    if (!gesture || gesture.pointerId !== e.pointerId) return;
+    clearRowPress();
+    rowGestureRef.current = null;
+    resetRowGestureVisual(gesture.row);
+    if (gesture.longPress) return;
+    if (gesture.axis !== 'x' || Math.abs(gesture.shift) < ROW_SWIPE_THRESHOLD) return;
+    e.preventDefault();
+    suppressRowClick();
+    if (gesture.shift > 0) openSheet(gesture.exp);
+    else deleteExpense(gesture.exp);
+  };
+
+  const cancelRowGesture = (e) => {
+    const gesture = rowGestureRef.current;
+    if (!gesture || gesture.pointerId !== e.pointerId) return;
+    clearRowPress();
+    rowGestureRef.current = null;
+    resetRowGestureVisual(gesture.row);
+  };
+
+  const rowClickCapture = (e) => {
+    if (e.detail === 0) return;
+    if (!rowSuppressClickRef.current) return;
+    rowSuppressClickRef.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const rowGestureProps = (exp) => ({
+    onPointerDown: (e) => startRowGesture(exp, e),
+    onPointerMove: moveRowGesture,
+    onPointerUp: endRowGesture,
+    onPointerCancel: cancelRowGesture,
+    onClickCapture: rowClickCapture
+  });
+
+  useEffect(() => {
+    if (!rowMenu) return undefined;
+    const frame = requestAnimationFrame(() => {
+      rowMenuRef.current?.querySelector('[role="menuitem"]')?.focus();
+    });
+    const onDown = (e) => {
+      if (!rowMenuRef.current?.contains(e.target)) closeRowMenu();
+    };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      closeRowMenu();
+    };
+    const onScroll = () => closeRowMenu();
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [rowMenu]);
+
+  useEffect(() => () => clearRowPress(), []);
+
   const entryLabel = (exp) => exp.note || (exp.kind === 'income' ? 'Income' : exp.category);
   const entryAmount = (exp) => (exp.kind === 'income' ? `+${fmt(exp.amount)}` : fmt(exp.amount));
 
@@ -1942,7 +2103,9 @@ export default function App() {
       .filter(Boolean)
       .join(' · ');
     return (
-      <li key={exp.id} className="list-row" data-row={exp.id} data-vindex={vindex}>
+      <li key={exp.id} className="list-row row-gesture" data-row={exp.id} data-vindex={vindex} {...rowGestureProps(exp)}>
+        <span className="row-hint row-hint-edit" aria-hidden="true">Edit</span>
+        <span className="row-hint row-hint-delete" aria-hidden="true">Delete</span>
         <button
           type="button"
           className="row-open"
@@ -1976,7 +2139,9 @@ export default function App() {
       .filter(Boolean)
       .join(' · ');
     return (
-      <li key={exp.id} className="list-row ht-entry" data-row={exp.id}>
+      <li key={exp.id} className="list-row ht-entry row-gesture" data-row={exp.id} {...rowGestureProps(exp)}>
+        <span className="row-hint row-hint-edit" aria-hidden="true">Edit</span>
+        <span className="row-hint row-hint-delete" aria-hidden="true">Delete</span>
         <button
           type="button"
           className="row-open"
@@ -3821,7 +3986,9 @@ export default function App() {
 
                   <div className="ledger">
                     {todaysEntries.map((exp) => (
-                      <div key={exp.id} className="ledger-row today-row" data-row={exp.id}>
+                      <div key={exp.id} className="ledger-row today-row row-gesture" data-row={exp.id} {...rowGestureProps(exp)}>
+                        <span className="row-hint row-hint-edit" aria-hidden="true">Edit</span>
+                        <span className="row-hint row-hint-delete" aria-hidden="true">Delete</span>
                         <button
                           type="button"
                           className="row-open"
@@ -6448,6 +6615,54 @@ export default function App() {
           </div>
         )}
       </dialog>
+
+      {rowMenu && (
+        <div
+          ref={rowMenuRef}
+          className="row-menu"
+          role="menu"
+          aria-label={`Actions for ${entryLabel(rowMenu.exp)}`}
+          style={{ top: rowMenu.top, left: rowMenu.left }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) closeRowMenu({ focus: false });
+          }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const exp = rowMenu.exp;
+              closeRowMenu();
+              openSheet(exp);
+            }}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const exp = rowMenu.exp;
+              closeRowMenu();
+              openSheet(exp, exp.kind === 'income' ? 'income' : 'expense', { duplicate: true });
+            }}
+          >
+            Duplicate
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="danger"
+            onClick={() => {
+              const exp = rowMenu.exp;
+              closeRowMenu({ focus: false });
+              deleteExpense(exp);
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      )}
     </div>
   );
 }

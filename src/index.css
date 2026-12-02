@@ -1093,6 +1093,113 @@
     transform: rotate(90deg) scale(0.85);
   }
 
+  .row-gesture {
+    position: relative;
+    touch-action: pan-y;
+  }
+
+  .row-gesture.is-dragging {
+    overflow: hidden;
+  }
+
+  .row-strike::after {
+    z-index: 2;
+  }
+
+  .row-gesture .row-open,
+  .row-gesture .row-del {
+    position: relative;
+    z-index: 1;
+    translate: var(--row-swipe, 0);
+    transition:
+      background-color var(--dur-ui) ease,
+      translate var(--dur-ui) ease;
+  }
+
+  .row-gesture .row-del {
+    transition:
+      background-color var(--dur-ui) ease,
+      color var(--dur-ui) ease,
+      transform 0.35s var(--spring),
+      translate var(--dur-ui) ease;
+  }
+
+  .row-gesture.is-dragging .row-open,
+  .row-gesture.is-dragging .row-del {
+    transition: none;
+  }
+
+  .row-hint {
+    position: absolute;
+    inset-block: 0;
+    z-index: 0;
+    display: flex;
+    align-items: center;
+    padding-inline: var(--space-4);
+    font-size: var(--text-label);
+    font-weight: 700;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--dur-ui) ease;
+  }
+
+  .row-gesture.is-dragging .row-hint {
+    opacity: var(--row-hint-opacity, 0);
+  }
+
+  .row-hint-edit {
+    inset-inline-start: 0;
+    color: var(--text-2);
+  }
+
+  .row-hint-delete {
+    inset-inline-end: 0;
+    color: var(--red);
+  }
+
+  .row-menu {
+    position: fixed;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    min-width: 10.5rem;
+    padding: var(--space-1);
+    border: 1px solid var(--panel-line);
+    border-radius: var(--radius-md);
+    background: var(--panel);
+    box-shadow: var(--shadow-float);
+  }
+
+  .row-menu button {
+    display: block;
+    width: 100%;
+    padding: 0.5rem 0.625rem;
+    border-radius: var(--radius-xs);
+    color: var(--text);
+    font-size: var(--text-ui);
+    font-weight: 600;
+    text-align: start;
+  }
+
+  .row-menu button:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: -2px;
+  }
+
+  .row-menu button.danger {
+    color: var(--red);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .row-menu button:hover {
+      background: var(--wash-10);
+    }
+
+    .row-menu button.danger:hover {
+      background: var(--wash-danger);
+    }
+  }
+
   .ledger-empty {
     padding: 0.875rem var(--space-4) var(--space-4);
     border-top: 1px solid var(--panel-line);
