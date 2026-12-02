@@ -3635,13 +3635,13 @@ export default function App() {
 
   const dueLabel = (ds) => (ds.slice(0, 4) === todayStr.slice(0, 4) ? shortDay(ds) : `${shortDay(ds)} ${ds.slice(0, 4)}`);
 
-  const loanPanel = (debt, sum) => {
+  const loanPanel = (debt, sum, idPrefix = 'loan') => {
     const left = sum.remaining;
     const payments = Array.isArray(debt.payments) ? debt.payments : [];
     const iOwe = debt.type === 'i_owe';
     const plan = debt.installment || null;
     const paidUp = sum.status === 'paid';
-    const panelId = `loan-${debt.id}`;
+    const panelId = `${idPrefix}-${debt.id}`;
     const schedAll = !!loanMore[`${debt.id}:sched`];
     const payAll = !!loanMore[`${debt.id}:pay`];
     const editOpen = !!loanMore[`${debt.id}:edit`];
@@ -4832,7 +4832,7 @@ export default function App() {
                     const iOwe = debt.type === 'i_owe';
                     const plan = debt.installment || null;
                     const paidUp = sum.status === 'paid';
-                    const panelId = `loan-${debt.id}`;
+                    const panelId = `loan-m-${debt.id}`;
                     const rowsPaid = sum.schedule.filter((r) => r.status === 'paid').length;
                     return (
                       <li key={debt.id} data-row={debt.id} className={`loan-row ${paidUp ? 'is-paid' : ''}`}>
@@ -4905,7 +4905,7 @@ export default function App() {
                             </span>
                           </p>
                         </div>
-                        {editingThis && loanPanel(debt, sum)}
+                        {editingThis && loanPanel(debt, sum, 'loan-m')}
                       </li>
                     );
                   })}
@@ -5433,7 +5433,7 @@ export default function App() {
                     <button
                       type="button"
                       className="btn ink"
-                      onClick={() => openAddSheet(hasAccounts ? 'transfer' : 'account')}
+                      onClick={() => openAddSheet('transfer')}
                     >
                       Make your first transfer
                     </button>
