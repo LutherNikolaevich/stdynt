@@ -2550,6 +2550,33 @@
     border-top: 1px solid var(--panel-line);
   }
 
+  @media (width <= 359px) {
+    .account-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 2px var(--space-2);
+      padding-block: var(--space-2);
+    }
+
+    .account-row:has(.account-edit) {
+      display: block;
+    }
+
+    .acct-inst {
+      grid-column: 1 / -1;
+    }
+
+    .account-row .acct-balance {
+      margin-inline-start: 0;
+      justify-self: end;
+    }
+
+    .acct-actions {
+      grid-column: 3;
+      grid-row: 2;
+    }
+  }
+
   .acct-inst {
     display: flex;
     flex: 1 1 auto;

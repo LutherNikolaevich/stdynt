@@ -91,6 +91,23 @@
     min-width: 0;
   }
 
+  @media (width <= 639px) {
+    .sheet {
+      overflow: hidden;
+    }
+
+    .sheet-body {
+      max-height: inherit;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-padding-block-end: calc(5.5rem + var(--safe-b));
+    }
+
+    .sheet-body > * {
+      flex-shrink: 0;
+    }
+  }
+
   .sheet .add-form {
     margin-top: 0;
   }
@@ -617,10 +634,22 @@
   }
 
   .recent {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
     min-width: 0;
+  }
+
+  .recent::after {
+    content: '';
+    position: absolute;
+    inset-block-end: -0.25rem;
+    inset-inline-end: -1rem;
+    width: 1rem;
+    height: 3.5rem;
+    background: linear-gradient(to right, transparent, var(--panel));
+    pointer-events: none;
   }
 
   .recent-name {
@@ -925,6 +954,14 @@
     margin-top: 0;
   }
 
+  .loan-who {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: break-word;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
   .loan-amt {
     display: flex;
     flex-direction: column;
@@ -1158,6 +1195,17 @@
     font-weight: 700;
     letter-spacing: 0.02em;
     white-space: nowrap;
+  }
+
+  @media (width <= 359px) {
+    .goal-row .row-open {
+      flex-wrap: wrap;
+    }
+
+    .goal-row .loan-amt {
+      flex-basis: 100%;
+      align-items: flex-start;
+    }
   }
 
   .goal-panel .pay-list li {

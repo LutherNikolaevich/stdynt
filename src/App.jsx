@@ -323,7 +323,7 @@ const byWhen = (a, b) =>
 const UNDO_MS = 5000;
 
 const TREND_PERIODS = 5;
-const TREND_FILL_SHARE = 80;
+const TREND_FILL_SHARE = 72;
 const compactAmount = (n) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 const MONEY_VIEWS = [
@@ -1168,6 +1168,7 @@ export default function App() {
     const formatted = formatNumber(val, sym);
     return val < 0 ? `−${sym}${formatted}` : `${sym}${formatted}`;
   };
+  const trendLabel = (amount) => (Number(amount) >= 1000 ? `${sym}${compactAmount(amount)}` : fmt(amount));
 
   const categories = data.categories;
   const colorOf = (name) => categories.find((c) => c.name === name)?.color || UNKNOWN_INK;
@@ -1364,7 +1365,9 @@ export default function App() {
   const earliestExpenseDate = data.expenses.reduce((min, e) => (e.date && (!min || e.date < min) ? e.date : min), null);
   const hasEarlierPeriod = !!earliestExpenseDate && earliestExpenseDate < viewPeriod.start;
   const trend = periodTotals(data.expenses, todayStr, monthStartDay, TREND_PERIODS);
-  const trendMax = Math.max(monthlyBudget, ...trend.map((t) => t.total));
+  const trendSpendMax = Math.max(0, ...trend.map((t) => t.total));
+  const trendGoalShare = trendSpendMax > 0 ? (monthlyBudget / trendSpendMax) * TREND_FILL_SHARE : 0;
+  const trendBudgetOffScale = trendSpendMax > 0 && monthlyBudget > trendSpendMax;
   const categoryTotals = {};
   viewExpenses.forEach((e) => {
     categoryTotals[e.category] = (categoryTotals[e.category] || 0) + Number(e.amount || 0);
@@ -4447,7 +4450,7 @@ export default function App() {
                     {trend.map((t, i) => {
                       const offset = i - (trend.length - 1);
                       const chosen = offset === periodOffset;
-                      const share = trendMax > 0 ? (t.total / trendMax) * TREND_FILL_SHARE : 0;
+                      const share = trendSpendMax > 0 ? (t.total / trendSpendMax) * TREND_FILL_SHARE : 0;
                       return (
                         <li key={t.start}>
                           <button
@@ -4459,13 +4462,13 @@ export default function App() {
                           >
                             <span className="trend-track">
                               <span className="trend-amt num" aria-hidden="true">
-                                {t.total > 0 ? compactAmount(t.total) : ''}
+                                {t.total > 0 ? trendLabel(t.total) : ''}
                               </span>
                               <span className="trend-fill" style={{ '--i': i, height: `${t.total > 0 ? Math.max(share, 3) : 0}%` }} />
-                              {monthlyBudget > 0 && (
+                              {monthlyBudget > 0 && !trendBudgetOffScale && (
                                 <span
                                   className="trend-goal"
-                                  style={{ bottom: `${(monthlyBudget / trendMax) * TREND_FILL_SHARE}%` }}
+                                  style={{ bottom: `${trendGoalShare}%` }}
                                 />
                               )}
                             </span>
@@ -4478,7 +4481,13 @@ export default function App() {
                     })}
                   </ol>
                   )}
-                  {monthlyBudget > 0 && <p className="card-note">The dashed line is your monthly budget.</p>}
+                  {monthlyBudget > 0 && (
+                    <p className="card-note">
+                      {trendBudgetOffScale
+                        ? `Monthly budget ${fmt(monthlyBudget)} is above this chart.`
+                        : `The dashed line is your monthly budget, ${fmt(monthlyBudget)}.`}
+                    </p>
+                  )}
                 </div>
               )}
               </div>
@@ -4847,7 +4856,7 @@ export default function App() {
                           }}
                         >
                           <span className="grow">
-                            {debt.person}
+                            <span className="loan-who">{debt.person}</span>
                             <small className={iOwe ? 'neg' : 'pos'}>
                               {[iOwe ? 'You owe' : 'Owed to you', debt.date && dueLabel(debt.date), accountLabel(debt.accountId), debt.note]
                                 .filter(Boolean)
