@@ -650,9 +650,11 @@
 
   .card-empty {
     margin-top: var(--space-4);
-    padding: var(--space-4) 0 var(--space-1);
+    padding: var(--space-6) var(--space-2) var(--space-4);
     border-top: 1.5px solid var(--panel-line);
     color: var(--text-2);
+    font-size: var(--text-ui);
+    text-align: center;
   }
 
   .card-title-row > .card-empty {
@@ -1171,8 +1173,10 @@
   }
 
   .row-menu button {
-    display: block;
+    display: flex;
+    align-items: center;
     width: 100%;
+    min-height: 3rem;
     padding: 0.5rem 0.625rem;
     border-radius: var(--radius-xs);
     color: var(--text);
@@ -1198,6 +1202,34 @@
     .row-menu button.danger:hover {
       background: var(--wash-danger);
     }
+  }
+
+  .subs-menu.is-floating {
+    position: fixed;
+    z-index: 40;
+    inset-inline-end: auto;
+    min-width: 8.5rem;
+    padding: var(--space-1);
+    border: 1px solid var(--panel-line);
+    border-radius: var(--radius-md);
+    background: var(--panel);
+    box-shadow: var(--shadow-float);
+    list-style: none;
+  }
+
+  .subs-menu.is-floating button {
+    display: block;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-xs);
+    color: var(--text);
+    font-size: var(--text-ui);
+    font-weight: 600;
+    text-align: start;
+  }
+
+  .subs-menu.is-floating button.is-danger {
+    color: var(--red);
   }
 
   .ledger-empty {
@@ -2724,8 +2756,8 @@
   .acct-actions-btn {
     display: grid;
     place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 3rem;
+    height: 3rem;
     border-radius: var(--radius-sm);
     color: var(--text-2);
     transition: background-color var(--dur-ui) ease, color var(--dur-ui) ease;
@@ -2766,8 +2798,6 @@
       visibility var(--dur-ui) ease;
   }
 
-  .acct-actions:hover .acct-menu,
-  .acct-actions:focus-within .acct-menu,
   .acct-actions.is-open .acct-menu {
     opacity: 1;
     visibility: visible;
@@ -2780,6 +2810,7 @@
     align-items: center;
     gap: var(--space-2);
     width: 100%;
+    min-height: 3rem;
     padding: 0.5rem 0.625rem;
     border-radius: var(--radius-xs);
     color: var(--text);
@@ -3099,6 +3130,13 @@
       translate: -100% 0;
       bottom: calc(var(--nav-h) + 1rem + var(--safe-b) + 4.5rem);
       z-index: 20;
+    }
+
+    .fab-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 19;
+      background: transparent;
     }
   }
 
@@ -3444,5 +3482,29 @@
   a {
     text-decoration: none;
     color: inherit;
+  }
+
+  @media (width >= 1000px) {
+    .well *,
+    .stamp *,
+    .date-stamp,
+    .num,
+    .d,
+    .history table,
+    .history table * {
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
+    .well button,
+    .well a,
+    .well label,
+    .stamp button,
+    .stamp a,
+    .row-gesture,
+    .row-gesture * {
+      -webkit-user-select: none;
+      user-select: none;
+    }
   }
 }
