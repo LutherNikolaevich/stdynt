@@ -32,7 +32,7 @@
   ],
   "id": "./",
   "scope": "./",
-  "orientation": "portrait",
+  "orientation": "any",
   "categories": [
     "finance",
     "education"

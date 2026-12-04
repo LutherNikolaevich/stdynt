@@ -1402,6 +1402,12 @@
       box-shadow: 0 24px 60px -12px var(--shadow-color-60);
     }
 
+    @media (width >= 1000px) {
+      .sheet {
+        max-width: 38rem;
+      }
+    }
+
     .sheet[open] {
       animation-name: sheet-pop;
     }
@@ -1600,12 +1606,6 @@
       grid-row: span 2;
     }
 
-    .pane-subs,
-    .pane-loans,
-    .pane-accounts {
-      max-width: 42.5rem;
-    }
-
     .toast {
       top: auto;
       bottom: 2rem;
@@ -1638,26 +1638,6 @@
   }
 
   @media (width <= 999px) {
-    .bottom-nav a[href='#/categories'] {
-      order: 1;
-    }
-
-    .bottom-nav a[href='#/subs'] {
-      order: 2;
-    }
-
-    .bottom-nav a[href='#/today'] {
-      order: 3;
-    }
-
-    .bottom-nav a[href='#/loans'] {
-      order: 4;
-    }
-
-    .bottom-nav a[href='#/accounts'] {
-      order: 5;
-    }
-
     .bottom-nav a[href='#/today'] {
       gap: var(--space-1);
       font-size: var(--text-label);
@@ -1684,14 +1664,13 @@
       border-radius: var(--radius-xs);
       border: 1px solid var(--line);
       font: 600 var(--text-caption) / 1 var(--font-ui);
-      color: var(--text-2);
-      opacity: 0;
-      transition: opacity var(--dur-ui) ease;
+      color: var(--text-3);
+      transition: color var(--dur-ui) ease;
     }
 
     .rail:hover .nav-kbd,
     .rail:focus-within .nav-kbd {
-      opacity: 1;
+      color: var(--text-2);
     }
 
     .fab .nav-kbd {
@@ -2140,17 +2119,17 @@
     }
 
     .history-table .ht-col-date {
-      width: 34%;
+      width: 18%;
     }
 
     .history-table .ht-col-in,
     .history-table .ht-col-out,
     .history-table .ht-col-net {
-      width: 17%;
+      width: 22%;
     }
 
     .history-table .ht-col-count {
-      width: 15%;
+      width: 16%;
     }
 
     .history-table th {
@@ -2223,6 +2202,24 @@
       font-family: var(--font-stamp);
       font-weight: 700;
       text-overflow: ellipsis;
+    }
+
+    .ht-open {
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+    }
+
+    .ht-open:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
     }
 
     .ht-chev {
@@ -2417,6 +2414,11 @@
     min-height: 11.25rem;
   }
 
+  .picked .card-list {
+    max-height: 24rem;
+    overflow-y: auto;
+  }
+
   .trend-bars li {
     flex: 1 1 0;
     min-width: 0;
@@ -2549,9 +2551,14 @@
     scroll-padding-bottom: calc(5.5rem + var(--safe-b));
   }
 
-  @media (width <= 639px) {
+  @media (width <= 999px) {
     .sheet {
       margin-bottom: var(--kb, 0);
+    }
+  }
+
+  @media (width <= 639px) {
+    .sheet {
       border-end-start-radius: max(0px, 1.25rem - var(--kb, 0px));
       border-end-end-radius: max(0px, 1.25rem - var(--kb, 0px));
     }
@@ -2593,6 +2600,30 @@
     .pane-loans > *,
     .pane-accounts > * {
       grid-column: 1 / -1;
+    }
+
+    .pane-today > .today-col {
+      grid-column: 1;
+    }
+
+    .pane-today > .history {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .pane-settings > .settings-cats,
+    .pane-settings > .settings-install,
+    .pane-settings > .settings-app {
+      grid-column: 2;
+    }
+
+    .pane-settings > .settings-data {
+      grid-column: 1 / -1;
+    }
+
+    .topbar {
+      margin-inline: -1.5rem;
+      padding-inline: 1.75rem;
     }
 
     .pane-subs,
@@ -3664,6 +3695,12 @@
       background: var(--grain), var(--panel);
       box-shadow: var(--shadow-float);
       list-style: none;
+    }
+
+    .subs-menu.is-floating {
+      position: fixed;
+      z-index: 40;
+      inset-inline-end: auto;
     }
 
     .subs-menu button {

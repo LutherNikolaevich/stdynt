@@ -389,6 +389,17 @@ const readInstallHintOff = () => {
   }
 };
 
+const UI_PREFS_KEY = 'stdynt_ui_prefs';
+const readUiPrefs = () => {
+  try {
+    return JSON.parse(localStorage.getItem(UI_PREFS_KEY)) || {};
+  } catch {
+    return {};
+  }
+};
+
+const lastUiPrefs = readUiPrefs();
+
 const isPhoneLayout = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches;
 
 const runViewTransition = (kind, commit) => {
@@ -482,9 +493,13 @@ const useFoldOffset = (el) => {
     };
     const frame = requestAnimationFrame(apply);
     window.addEventListener('resize', apply);
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    observer.observe(document.body);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', apply);
+      observer.disconnect();
     };
   }, [el]);
 };
@@ -770,7 +785,7 @@ export default function App() {
   const [noticeIsError, setNoticeIsError] = useState(false);
   const [pickedCat, setPickedCat] = useState(null);
   const [periodOffset, setPeriodOffset] = useState(0);
-  const [subMenuId, setSubMenuId] = useState(null);
+  const [subMenu, setSubMenu] = useState(null);
   const [rowMenu, setRowMenu] = useState(null);
   const rowMenuRef = useRef(null);
   const rowMenuRowRef = useRef(null);
@@ -780,18 +795,18 @@ export default function App() {
   useEffect(() => {
     if (view !== 'categories') setPeriodOffset(0);
     setFabOpen(false);
-    setSubMenuId(null);
+    setSubMenu(null);
     clearRowPress();
     closeRowMenu({ focus: false });
   }, [view]);
 
   useEffect(() => {
-    if (subMenuId === null) return;
+    if (!subMenu) return;
     const onDown = (e) => {
-      if (!e.target.closest?.('.subs-actions')) setSubMenuId(null);
+      if (!e.target.closest?.('.subs-actions, .subs-menu')) setSubMenu(null);
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') setSubMenuId(null);
+      if (e.key === 'Escape') setSubMenu(null);
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
@@ -799,7 +814,7 @@ export default function App() {
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [subMenuId]);
+  }, [subMenu]);
   const [hoverCat, setHoverCat] = useState(null);
   const [focusCat, setFocusCat] = useState(null);
   const sheetRef = useRef(null);
@@ -837,10 +852,17 @@ export default function App() {
   const [catMove, setCatMove] = useState(null);
   const [rowEdit, setRowEdit] = useState(null);
   const [acctMenu, setAcctMenu] = useState(null);
-  const [loanFilter, setLoanFilter] = useState('all');
-  const [loanSort, setLoanSort] = useState({ key: 'due', dir: 'asc' });
-  const [subSort, setSubSort] = useState({ key: 'next', dir: 'asc' });
-  const [subTotalMode, setSubTotalMode] = useState('mo');
+  const [loanFilter, setLoanFilter] = useState(lastUiPrefs.loanFilter || 'all');
+  const [loanSort, setLoanSort] = useState(lastUiPrefs.loanSort || { key: 'due', dir: 'asc' });
+  const [subSort, setSubSort] = useState(lastUiPrefs.subSort || { key: 'next', dir: 'asc' });
+  const [subTotalMode, setSubTotalMode] = useState(lastUiPrefs.subTotalMode || 'mo');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(UI_PREFS_KEY, JSON.stringify({ loanFilter, loanSort, subSort, subTotalMode }));
+    } catch {
+    }
+  }, [loanFilter, loanSort, subSort, subTotalMode]);
   const [payEdit, setPayEdit] = useState(null);
   const [openGoal, setOpenGoal] = useState(null);
   const [goalEditId, setGoalEditId] = useState(null);
@@ -1146,9 +1168,17 @@ export default function App() {
       } else if (e.key === ',') {
         e.preventDefault();
         go('settings');
+      } else if (e.key === 'Escape' && fabOpen) {
+        e.preventDefault();
+        setFabOpen(false);
       } else if (e.key === 'Escape' && viewRef.current === 'settings') {
         e.preventDefault();
         leaveSettings();
+      } else if (e.key === '/' && viewRef.current === 'today') {
+        const searchBox = document.getElementById('history-search');
+        if (!searchBox) return;
+        e.preventDefault();
+        searchBox.focus();
       } else if ((e.key === 'n' || e.key === 'N') && !e.shiftKey && ADD_FORMS[viewRef.current]) {
         e.preventDefault();
         viewRef.current === 'today'
@@ -1424,11 +1454,16 @@ export default function App() {
     ...new Set([...categories.map((c) => c.name), ...data.expenses.map((e) => e.category).filter(Boolean)])
   ];
   const setHistoryFilter = (query, cat) => {
-    runRowTransition(() => {
-      setHistoryQuery(query);
-      setHistoryCat(cat);
-      setHistoryPages(1);
-    });
+    if (cat !== historyCat) {
+      runRowTransition(() => {
+        setHistoryQuery(query);
+        setHistoryCat(cat);
+        setHistoryPages(1);
+      });
+      return;
+    }
+    setHistoryQuery(query);
+    setHistoryPages(1);
   };
 
   const historyDays = [];
@@ -1468,12 +1503,13 @@ export default function App() {
       return;
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const rows = [...(e.currentTarget.closest('table')?.querySelectorAll('tbody > tr.ht-row') || [])];
-    const at = rows.indexOf(e.currentTarget);
-    const next = rows[at + (e.key === 'ArrowDown' ? 1 : -1)];
+    const row = e.currentTarget.closest('tbody > tr.ht-row');
+    if (!row) return;
+    const rows = [...row.closest('table').querySelectorAll('tbody > tr.ht-row')];
+    const next = rows[rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)];
     if (!next) return;
     e.preventDefault();
-    next.focus();
+    (next.querySelector('.ht-open') ?? next).focus();
   };
 
   const hasAnyEntries =
@@ -1615,6 +1651,7 @@ export default function App() {
     setSheetClosing(false);
     setSheetWhenOpen(!duplicating && !!exp?.date && exp.date !== liveToday);
     sheetRef.current?.showModal();
+    amountInputRef.current?.focus();
     requestAnimationFrame(() => {
       const form = sheetRef.current?.querySelector('form');
       if (!form) return;
@@ -1967,6 +2004,16 @@ export default function App() {
     const top = rect.bottom + 150 > window.innerHeight ? Math.max(8, rect.top - 150) : rect.bottom + 6;
     rowMenuRowRef.current = row;
     setRowMenu({ exp, top, left });
+    requestAnimationFrame(() => {
+      const el = rowMenuRef.current;
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const vw = window.visualViewport?.width ?? window.innerWidth;
+      const fitTop = Math.max(8, Math.min(top, vh - box.height - 8));
+      const fitLeft = Math.max(8, Math.min(left, vw - box.width - 8));
+      if (fitTop !== top || fitLeft !== left) setRowMenu((m) => (m && m.exp === exp ? { ...m, top: fitTop, left: fitLeft } : m));
+    });
   };
 
   const closeRowMenu = ({ focus = true } = {}) => {
@@ -2068,7 +2115,7 @@ export default function App() {
   useEffect(() => {
     if (!rowMenu) return undefined;
     const frame = requestAnimationFrame(() => {
-      rowMenuRef.current?.querySelector('[role="menuitem"]')?.focus();
+      rowMenuRef.current?.querySelector('button')?.focus();
     });
     const onDown = (e) => {
       if (!rowMenuRef.current?.contains(e.target)) closeRowMenu();
@@ -2372,7 +2419,7 @@ export default function App() {
     const after = pausing
       ? { ...sub, paused: true }
       : { ...sub, paused: false, lastLogged: todayStr };
-    setSubMenuId(null);
+    setSubMenu(null);
     replaceWithUndo(
       'subscriptions',
       sub,
@@ -3567,7 +3614,9 @@ export default function App() {
     fabTarget[0] === 'add-accounts' ? (
       <>
         {fabOpen && (
-          <div className="fab-actions">
+          <>
+            <button type="button" className="fab-scrim" aria-label="Close add menu" onClick={() => setFabOpen(false)} />
+            <div className="fab-actions">
             <button
               type="button"
               className="fab-action"
@@ -3604,7 +3653,8 @@ export default function App() {
               <PiggyBank size={20} strokeWidth={2} aria-hidden="true" />
               <span>Savings goals</span>
             </button>
-          </div>
+            </div>
+          </>
         )}
         <button
           className="fab compact"
@@ -4103,6 +4153,7 @@ export default function App() {
                         <span className="hsearch-box">
                           <Search size={16} strokeWidth={2.25} aria-hidden="true" />
                           <input
+                            id="history-search"
                             type="search"
                             value={historyQuery}
                             onChange={(e) => setHistoryFilter(e.target.value, historyCat)}
@@ -4210,15 +4261,20 @@ export default function App() {
                               >
                                 <tr
                                   className="ht-row"
-                                  tabIndex={0}
-                                  aria-expanded={open}
-                                  aria-controls={panelId}
-                                  onClick={() => toggleDay(day.date)}
-                                  onKeyDown={(e) => onHistoryRowKey(e, day.date)}
+                                  onClick={(e) => !e.target.closest('.ht-open') && toggleDay(day.date)}
                                 >
                                   <td className="ht-date">
-                                    <ChevronDown className="ht-chev" size={18} strokeWidth={2.25} aria-hidden="true" />
-                                    <span>{historyDayLabel(day.date, todayStr)}</span>
+                                    <button
+                                      type="button"
+                                      className="ht-open"
+                                      aria-expanded={open}
+                                      aria-controls={panelId}
+                                      onClick={() => toggleDay(day.date)}
+                                      onKeyDown={(e) => onHistoryRowKey(e, day.date)}
+                                    >
+                                      <ChevronDown className="ht-chev" size={18} strokeWidth={2.25} aria-hidden="true" />
+                                      <span>{historyDayLabel(day.date, todayStr)}</span>
+                                    </button>
                                   </td>
                                   <td className="ht-num ht-in">{day.earned > 0 ? formatNumber(day.earned, sym) : '—'}</td>
                                   <td className="ht-num">{day.spent > 0 ? formatNumber(day.spent, sym) : '—'}</td>
@@ -4422,7 +4478,7 @@ export default function App() {
                           {pickedCat} <span className="num muted">· {pickedExpenses.length}</span>
                         </h2>
                         <ul className="card-list">
-                          {pickedExpenses.slice(0, 8).map((exp) => (
+                          {pickedExpenses.map((exp) => (
                             <li key={exp.id}>
                               <button type="button" className="row-open" onClick={() => openSheet(exp)}>
                                 <span className="grow">
@@ -4434,9 +4490,6 @@ export default function App() {
                             </li>
                           ))}
                         </ul>
-                        {pickedExpenses.length > 8 && (
-                          <p className="card-note">+{pickedExpenses.length - 8} more</p>
-                        )}
                       </div>
                     )}
                   </div>
@@ -4671,7 +4724,7 @@ export default function App() {
                         </thead>
                         <tbody>
                           {subSorted.map(({ sub, next, days }) => {
-                            const menuOpen = subMenuId === sub.id;
+                            const menuOpen = subMenu?.sub.id === sub.id;
                             return (
                               <tr
                                 key={sub.id}
@@ -4710,47 +4763,23 @@ export default function App() {
                                   <button
                                     type="button"
                                     className="subs-actions-btn"
-                                    aria-haspopup="menu"
                                     aria-expanded={menuOpen}
                                     aria-label={`Actions for ${sub.name}`}
-                                    onClick={() => setSubMenuId(menuOpen ? null : sub.id)}
+                                    onClick={(e) => {
+                                      if (menuOpen) {
+                                        setSubMenu(null);
+                                        return;
+                                      }
+                                      const rect = e.currentTarget.getBoundingClientRect();
+                                      setSubMenu({
+                                        sub,
+                                        top: rect.bottom + 6,
+                                        left: Math.max(8, Math.min(rect.right - 136, window.innerWidth - 144))
+                                      });
+                                    }}
                                   >
                                     <MoreHorizontal size={18} strokeWidth={2.25} aria-hidden="true" />
                                   </button>
-                                  {menuOpen && (
-                                    <ul className="subs-menu" role="menu" aria-label={`${sub.name} actions`}>
-                                      <li role="none">
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setSubMenuId(null);
-                                            setRowEdit({ list: 'subscriptions', id: sub.id });
-                                          }}
-                                        >
-                                          Edit
-                                        </button>
-                                      </li>
-                                      <li role="none">
-                                        <button type="button" role="menuitem" onClick={() => toggleSubPaused(sub)}>
-                                          {sub.paused ? 'Resume' : 'Pause'}
-                                        </button>
-                                      </li>
-                                      <li role="none">
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          className="is-danger"
-                                          onClick={() => {
-                                            setSubMenuId(null);
-                                            removeWithUndo('subscriptions', sub, `Removed ${sub.name}.`);
-                                          }}
-                                        >
-                                          Delete
-                                        </button>
-                                      </li>
-                                    </ul>
-                                  )}
                                 </td>
                               </tr>
                             );
@@ -5376,16 +5405,14 @@ export default function App() {
                                 type="button"
                                 className="acct-actions-btn"
                                 aria-label={`Actions for ${acc.name}`}
-                                aria-haspopup="menu"
                                 aria-expanded={acctMenu === acc.id}
                                 onClick={() => setAcctMenu((open) => (open === acc.id ? null : acc.id))}
                               >
                                 <MoreHorizontal size={18} strokeWidth={2.25} aria-hidden="true" />
                               </button>
-                              <div className="acct-menu" role="menu" aria-label={`Actions for ${acc.name}`}>
+                              <div className="acct-menu" role="group" aria-label={`Actions for ${acc.name}`}>
                                 <button
                                   type="button"
-                                  role="menuitem"
                                   onClick={() => {
                                     setAcctMenu(null);
                                     openAddSheet('transfer');
@@ -5396,7 +5423,6 @@ export default function App() {
                                 </button>
                                 <button
                                   type="button"
-                                  role="menuitem"
                                   onClick={() => {
                                     setAcctMenu(null);
                                     startEditAccount(acc);
@@ -5406,7 +5432,6 @@ export default function App() {
                                 </button>
                                 <button
                                   type="button"
-                                  role="menuitem"
                                   className="danger"
                                   onClick={() => {
                                     setAcctMenu(null);
@@ -5669,7 +5694,7 @@ export default function App() {
 
           {isSettings && (
             <>
-              <section className="card pad" aria-labelledby="settings-heading">
+              <section className="card pad settings-budget" aria-labelledby="settings-heading">
                 <h1 id="settings-heading">Settings</h1>
                 <div className="settings-sub">
                   <h2>Budget</h2>
@@ -5796,7 +5821,7 @@ export default function App() {
                 </form>
               </section>
 
-              <section className="card pad" id="categories-settings" aria-labelledby="cats-heading">
+              <section className="card pad settings-cats" id="categories-settings" aria-labelledby="cats-heading">
                 <h2 id="cats-heading">Categories</h2>
                 <div className="cat-head" aria-hidden="true">
                   <span>Ink</span>
@@ -5891,7 +5916,7 @@ export default function App() {
               </section>
 
               {(canInstall || (IOS_NOT_INSTALLED && !installHintOff)) && (
-                <section className="card pad">
+                <section className="card pad settings-install">
                   <h2>Install</h2>
                   {canInstall ? (
                     <>
@@ -5918,7 +5943,7 @@ export default function App() {
                 </section>
               )}
 
-              <section className="card pad">
+              <section className="card pad settings-app">
                 <h2>App</h2>
                 <p className="card-note">Get the newest version. Your data stays as it is.</p>
                 <div className="btn-row">
@@ -5934,7 +5959,7 @@ export default function App() {
 
               <ConsentCard />
 
-              <section className="card pad">
+              <section className="card pad settings-data">
                 <h2>Your data</h2>
                 <p className="card-note">Stored only on this device. Back up before switching phones.</p>
                 <div className="btn-row">
@@ -6018,6 +6043,7 @@ export default function App() {
       <dialog
         ref={sheetRef}
         className={`sheet ${sheetClosing ? 'closing' : ''}`}
+        aria-labelledby="expense-sheet-title"
         onCancel={(e) => {
           e.preventDefault();
           closeSheet();
@@ -6033,7 +6059,7 @@ export default function App() {
             onPointerCancel={onSheetDragEnd}
           >
             <span className="sheet-grip" aria-hidden="true" />
-            <h2>
+            <h2 id="expense-sheet-title">
               {editing
                 ? editing.note?.trim()
                   ? `Edit · ${editing.note.trim()}`
@@ -6226,6 +6252,7 @@ export default function App() {
       <dialog
         ref={addSheetRef}
         className={`sheet ${addSheetClosing ? 'closing' : ''}`}
+        aria-labelledby="add-sheet-title"
         onCancel={(e) => {
           e.preventDefault();
           closeAddSheet();
@@ -6235,7 +6262,7 @@ export default function App() {
         <div className="sheet-body">
           <div className="sheet-head" onPointerDown={onAddSheetDragStart} onPointerMove={onAddSheetDragMove} onPointerUp={onAddSheetDragEnd} onPointerCancel={onAddSheetDragEnd}>
             <span className="sheet-grip" aria-hidden="true" />
-            <h2>{view === 'accounts' ? ADD_SHEET_LABELS[addSheetKind] : ADD_FORMS[view] ? ADD_FORMS[view][1] : 'Add'}</h2>
+            <h2 id="add-sheet-title">{view === 'accounts' ? ADD_SHEET_LABELS[addSheetKind] : ADD_FORMS[view] ? ADD_FORMS[view][1] : 'Add'}</h2>
             <button type="button" className="icon-btn" onClick={() => closeAddSheet()} aria-label="Close">
               <X size={22} strokeWidth={2} />
             </button>
@@ -6266,7 +6293,9 @@ export default function App() {
               <input name="billingDay" type="number" inputMode="numeric" min="1" max="31" onInput={clearValidity} />
             </label>
             {accountField(defaultAccountId, 'Paid from')}
-            <button type="submit" className="btn ink">Add</button>
+            <div className="sheet-foot">
+              <button type="submit" className="btn ink full big">Add</button>
+            </div>
           </form>
         )}
         {view === 'loans' && (
@@ -6323,7 +6352,9 @@ export default function App() {
                 <input name="paidBefore" type="text" inputMode="decimal" placeholder="Optional" autoComplete="off" onInput={numericLock} />
               </label>
             )}
-            <button type="submit" className="btn ink">Add</button>
+            <div className="sheet-foot">
+              <button type="submit" className="btn ink full big">Add</button>
+            </div>
           </form>
         )}
         {view === 'accounts' && addSheetKind === 'account' && (
@@ -6380,7 +6411,9 @@ export default function App() {
               <span>Starting balance</span>
               <input name="balance" type="text" inputMode="decimal" placeholder={zeroDecimal ? '0' : '0.00'} autoComplete="off" onInput={numericLock} />
             </label>
-            <button type="submit" className="btn ink">Add</button>
+            <div className="sheet-foot">
+              <button type="submit" className="btn ink full big">Add</button>
+            </div>
           </form>
         )}
         {view === 'accounts' && addSheetKind === 'transfer' && (
@@ -6625,11 +6658,49 @@ export default function App() {
         )}
       </dialog>
 
+      {subMenu && (
+        <ul
+          className="subs-menu is-floating"
+          role="group"
+          aria-label={`${subMenu.sub.name} actions`}
+          style={{ top: subMenu.top, left: subMenu.left }}
+        >
+          <li>
+            <button
+              type="button"
+              onClick={() => {
+                setRowEdit({ list: 'subscriptions', id: subMenu.sub.id });
+                setSubMenu(null);
+              }}
+            >
+              Edit
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => toggleSubPaused(subMenu.sub)}>
+              {subMenu.sub.paused ? 'Resume' : 'Pause'}
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              className="is-danger"
+              onClick={() => {
+                removeWithUndo('subscriptions', subMenu.sub, `Removed ${subMenu.sub.name}.`);
+                setSubMenu(null);
+              }}
+            >
+              Delete
+            </button>
+          </li>
+        </ul>
+      )}
+
       {rowMenu && (
         <div
           ref={rowMenuRef}
           className="row-menu"
-          role="menu"
+          role="group"
           aria-label={`Actions for ${entryLabel(rowMenu.exp)}`}
           style={{ top: rowMenu.top, left: rowMenu.left }}
           onBlur={(e) => {
@@ -6638,7 +6709,6 @@ export default function App() {
         >
           <button
             type="button"
-            role="menuitem"
             onClick={() => {
               const exp = rowMenu.exp;
               closeRowMenu();
@@ -6649,7 +6719,6 @@ export default function App() {
           </button>
           <button
             type="button"
-            role="menuitem"
             onClick={() => {
               const exp = rowMenu.exp;
               closeRowMenu();
@@ -6660,7 +6729,6 @@ export default function App() {
           </button>
           <button
             type="button"
-            role="menuitem"
             className="danger"
             onClick={() => {
               const exp = rowMenu.exp;
