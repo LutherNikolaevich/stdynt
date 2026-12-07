@@ -2805,6 +2805,24 @@
     pointer-events: auto;
   }
 
+  @media (width <= 999px) {
+    .view-pane:has(.acct-actions.is-open) {
+      view-transition-name: none;
+    }
+
+    .acct-menu {
+      position: fixed;
+      inset-inline-end: auto;
+      top: var(--acct-menu-top, auto);
+      bottom: var(--acct-menu-bottom, auto);
+      left: var(--acct-menu-left, auto);
+      z-index: 60;
+      max-height: calc(100dvh - 1rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+
   .acct-menu button {
     display: flex;
     align-items: center;
