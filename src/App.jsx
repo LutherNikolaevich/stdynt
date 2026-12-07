@@ -327,9 +327,9 @@ const TREND_FILL_SHARE = 72;
 const compactAmount = (n) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 const MONEY_VIEWS = [
-  { id: 'today', label: 'Today', Icon: CalendarDays },
   { id: 'categories', label: 'Categories', Icon: ChartPie },
   { id: 'subs', label: 'Subs', Icon: Repeat },
+  { id: 'today', label: 'Today', Icon: CalendarDays },
   { id: 'loans', label: 'Loans', Icon: HandCoins },
   { id: 'accounts', label: 'Accounts', Icon: Wallet }
 ];
@@ -863,6 +863,22 @@ export default function App() {
     } catch {
     }
   }, [loanFilter, loanSort, subSort, subTotalMode]);
+
+  useEffect(() => {
+    if (!acctMenu) return undefined;
+    const onDown = (e) => {
+      if (!e.target.closest?.('.acct-actions, .acct-menu')) setAcctMenu(null);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setAcctMenu(null);
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [acctMenu]);
   const [payEdit, setPayEdit] = useState(null);
   const [openGoal, setOpenGoal] = useState(null);
   const [goalEditId, setGoalEditId] = useState(null);
@@ -2790,6 +2806,22 @@ export default function App() {
     setEditAccountType(acc.type);
     setEditAccountPreset(presetForAccount(acc.type, acc.name));
     setRowEdit({ list: 'accounts', id: acc.id });
+  };
+
+  const openAcctMenu = (e, acc) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const width = 10.5 * 16;
+    const height = 11 * 16;
+    const gap = 6;
+    const vh = window.innerHeight;
+    const below = vh - rect.bottom;
+    const up = rect.top >= height + 8 && below < height + 8;
+    setAcctMenu({
+      id: acc.id,
+      left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+      top: up ? null : Math.max(8, Math.min(rect.bottom + gap, vh - height - 8)),
+      bottom: up ? vh - rect.top + gap : null
+    });
   };
 
   const readAccountName = (form, preset, exceptId) => {
@@ -5394,9 +5426,12 @@ export default function App() {
                               <span className="acct-share-pct">{Math.round(share)}%</span>
                             </div>
                             <div
-                              className={`acct-actions ${acctMenu === acc.id ? 'is-open' : ''}`}
+                              className={`acct-actions ${acctMenu?.id === acc.id ? 'is-open' : ''}`}
                               role="cell"
-                              onPointerLeave={() => setAcctMenu((open) => (open === acc.id ? null : open))}
+                              onPointerLeave={(e) => {
+                                if (e.pointerType === 'touch') return;
+                                setAcctMenu((open) => (open?.id === acc.id ? null : open));
+                              }}
                               onKeyDown={(e) => {
                                 if (e.key === 'Escape') setAcctMenu(null);
                               }}
@@ -5405,12 +5440,24 @@ export default function App() {
                                 type="button"
                                 className="acct-actions-btn"
                                 aria-label={`Actions for ${acc.name}`}
-                                aria-expanded={acctMenu === acc.id}
-                                onClick={() => setAcctMenu((open) => (open === acc.id ? null : acc.id))}
+                                aria-expanded={acctMenu?.id === acc.id}
+                                onClick={(e) => {
+                                  if (acctMenu?.id === acc.id) setAcctMenu(null);
+                                  else openAcctMenu(e, acc);
+                                }}
                               >
                                 <MoreHorizontal size={18} strokeWidth={2.25} aria-hidden="true" />
                               </button>
-                              <div className="acct-menu" role="group" aria-label={`Actions for ${acc.name}`}>
+                              <div
+                                className="acct-menu"
+                                role="group"
+                                aria-label={`Actions for ${acc.name}`}
+                                style={{
+                                  '--acct-menu-left': `${acctMenu?.left ?? 0}px`,
+                                  '--acct-menu-top': acctMenu?.top == null ? 'auto' : `${acctMenu.top}px`,
+                                  '--acct-menu-bottom': acctMenu?.bottom == null ? 'auto' : `${acctMenu.bottom}px`
+                                }}
+                              >
                                 <button
                                   type="button"
                                   onClick={() => {
