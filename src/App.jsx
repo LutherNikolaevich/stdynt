@@ -49,7 +49,7 @@ import {
   clampStartDay,
   computeBudget,
   computeMonthlyCash,
-  isCash,
+  inTodayScope,
   foldDelta,
   uncountedReason,
   parseAmount,
@@ -205,6 +205,9 @@ const makeDefaultState = () => ({
     dailyBudgetSince: null,
     monthStartDay: 1,
     resetCarryMonthly: false,
+    todaySources: 'all',
+    todayCash: true,
+    todayAccountIds: [],
     logSubs: true,
     cashOnlyCarry: true
   },
@@ -1297,9 +1300,10 @@ export default function App() {
         settings: data.settings,
         expenses: data.expenses,
         income: data.income,
-        todayStr
+        todayStr,
+        accounts: data.accounts
       }),
-    [data.settings, data.expenses, data.income, todayStr]
+    [data.settings, data.expenses, data.income, data.accounts, todayStr]
   );
   const { dailyToday, rolloverCarryover, availableToday, spentToday, earnedToday } = budget;
   const startStr = budget.start;
@@ -1307,8 +1311,8 @@ export default function App() {
   const weekendOff = hasDaily && dailyToday === 0;
 
   const todaysEntries = [
-    ...data.expenses.filter((e) => e.date === todayStr && isCash(e)).map(asKind('expense')),
-    ...data.income.filter((e) => e.date === todayStr && isCash(e)).map(asKind('income'))
+    ...data.expenses.filter((e) => e.date === todayStr && inTodayScope(e, data.settings, data.accounts)).map(asKind('expense')),
+    ...data.income.filter((e) => e.date === todayStr && inTodayScope(e, data.settings, data.accounts)).map(asKind('income'))
   ].sort(byWhen);
 
   const dayRows = budget.dayRows.map((r) => {
@@ -3187,7 +3191,8 @@ export default function App() {
           settings: cur,
           expenses: d.expenses,
           income: d.income,
-          todayStr
+          todayStr,
+          accounts: d.accounts
         });
         next.dailyRolloverStartDate = todayStr;
         next.rolloverBase = oldDaily > 0 && newDaily > 0 ? round2(live.rolloverCarryover) : 0;
@@ -3236,9 +3241,15 @@ export default function App() {
       skipWeekends: fd.get('budgetDays') === 'weekdays',
       alertThreshold: Math.min(100, Math.max(50, Number(fd.get('alertThreshold')) || 80)),
       monthStartDay: clampStartDay(fd.get('monthStartDay')),
-      resetCarryMonthly: fd.get('carryMonths') === 'fresh'
+      resetCarryMonthly: fd.get('carryMonths') === 'fresh',
+      todaySources: fd.get('todaySources') === 'custom' ? 'custom' : 'all',
+      todayCash: fd.get('todayCash') != null,
+      todayAccountIds: data.accounts
+        .filter((a) => fd.getAll('todayAccountIds').includes(String(a.id)))
+        .map((a) => a.id)
     };
     const cur = data.settings;
+    const curIds = Array.isArray(cur.todayAccountIds) ? cur.todayAccountIds : [];
     const saved = {
       currency: cur.currency || '$',
       monthlyBudget: Number(cur.monthlyBudget) || 0,
@@ -3246,9 +3257,14 @@ export default function App() {
       skipWeekends: cur.skipWeekends === true,
       alertThreshold: Number(cur.alertThreshold) || 80,
       monthStartDay: clampStartDay(cur.monthStartDay),
-      resetCarryMonthly: cur.resetCarryMonthly === true
+      resetCarryMonthly: cur.resetCarryMonthly === true,
+      todaySources: cur.todaySources === 'custom' ? 'custom' : 'all',
+      todayCash: cur.todayCash === true,
+      todayAccountIds: data.accounts
+        .filter((a) => curIds.some((id) => String(id) === String(a.id)))
+        .map((a) => a.id)
     };
-    if (Object.keys(patch).every((k) => patch[k] === saved[k])) return;
+    if (Object.keys(patch).every((k) => JSON.stringify(patch[k]) === JSON.stringify(saved[k]))) return;
     commitSettings(patch);
     say('Saved.');
   };
@@ -3257,7 +3273,23 @@ export default function App() {
     if (e.target.matches('input[type="text"], input[type="number"]')) saveSettingsForm(e.currentTarget);
   };
   const onSettingsChange = (e) => {
-    if (e.target.matches('select, input[type="radio"]')) saveSettingsForm(e.currentTarget);
+    if (e.target.matches('select, input[type="radio"], input[type="checkbox"]')) {
+      if ((e.target.name === 'todayCash' || e.target.name === 'todayAccountIds') && !e.target.checked) {
+        const boxes = e.currentTarget.querySelectorAll('input[name="todayCash"], input[name="todayAccountIds"]');
+        if (![...boxes].some((b) => b.checked)) {
+          e.target.checked = true;
+          return;
+        }
+      }
+      if (e.target.name === 'todaySources' && e.target.value === 'custom') {
+        const boxes = e.currentTarget.querySelectorAll('input[name="todayCash"], input[name="todayAccountIds"]');
+        if (![...boxes].some((b) => b.checked)) {
+          const cash = e.currentTarget.querySelector('input[name="todayCash"]');
+          if (cash) cash.checked = true;
+        }
+      }
+      saveSettingsForm(e.currentTarget);
+    }
   };
 
   const applySuggestedDaily = (form) => {
@@ -5428,10 +5460,6 @@ export default function App() {
                             <div
                               className={`acct-actions ${acctMenu?.id === acc.id ? 'is-open' : ''}`}
                               role="cell"
-                              onPointerLeave={(e) => {
-                                if (e.pointerType === 'touch') return;
-                                setAcctMenu((open) => (open?.id === acc.id ? null : open));
-                              }}
                               onKeyDown={(e) => {
                                 if (e.key === 'Escape') setAcctMenu(null);
                               }}
@@ -5810,6 +5838,70 @@ export default function App() {
                       </small>
                     )}
                   </div>
+                  <div className="field">
+                    <span id="today-sources-label">Today shows</span>
+                    <fieldset className="radio-seg" aria-labelledby="today-sources-label">
+                      <label>
+                        <input
+                          type="radio"
+                          name="todaySources"
+                          value="all"
+                          defaultChecked={data.settings.todaySources !== 'custom'}
+                        />
+                        <span>All accounts</span>
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name="todaySources"
+                          value="custom"
+                          defaultChecked={data.settings.todaySources === 'custom'}
+                        />
+                        <span>Custom</span>
+                      </label>
+                    </fieldset>
+                    <small>
+                      {data.settings.todaySources === 'custom'
+                        ? 'Only the sources you pick count toward today.'
+                        : 'Cash, bank and e-wallet entries count toward today.'}
+                    </small>
+                  </div>
+                  <fieldset className="chips today-sources" aria-label="Sources counted in Today">
+                    <label className="chip">
+                      <input type="checkbox" name="todayCash" defaultChecked={data.settings.todayCash !== false} />
+                      <span>Cash</span>
+                    </label>
+                    {[
+                      ['bank', 'Bank'],
+                      ['ewallet', 'E-wallet']
+                    ].map(([type, label]) => {
+                      const list = accounts.filter((a) => a.type === type);
+                      if (list.length === 0) return null;
+                      return (
+                        <fieldset key={type} className="today-source-group">
+                          <legend>{label}</legend>
+                          <div className="chips">
+                            {list.map((a) => (
+                              <label key={a.id} className="chip">
+                                <input
+                                  type="checkbox"
+                                  name="todayAccountIds"
+                                  value={String(a.id)}
+                                  defaultChecked={(data.settings.todayAccountIds || []).some(
+                                    (id) => String(id) === String(a.id)
+                                  )}
+                                />
+                                <span>{a.name}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      );
+                    })}
+                    {accounts.length === 0 && (
+                      <small className="today-source-hint">Add an account to include one here.</small>
+                    )}
+                  </fieldset>
                   <Fold
                     id="budget-more"
                     label="More budget options"

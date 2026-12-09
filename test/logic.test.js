@@ -52,11 +52,17 @@ test('editing and deleting an entry move the base back out', () => {
   assert.equal(removed.settings.rolloverBase, 0);
 });
 
-test('account entries and entries outside the window leave the base alone', () => {
+test('account entries follow the today scope and entries outside the window leave the base alone', () => {
   const account = { id: 2, date: '2026-10-05', amount: 5, category: 'Food', accountId: 'a1' };
   const old = { id: 3, date: '2026-09-15', amount: 5, category: 'Food' };
-  assert.equal(applyEntryChange(state(), 'expense', null, account, '2026-11-10').settings.rolloverBase, 0);
+  assert.equal(applyEntryChange(state(), 'expense', null, account, '2026-11-10').settings.rolloverBase, -5);
   assert.equal(applyEntryChange(state(), 'expense', null, old, '2026-11-10').settings.rolloverBase, 0);
+});
+
+test('a custom cash-only scope leaves account entries out of the base', () => {
+  const cashOnly = { ...settings, todaySources: 'custom', todayCash: true, todayAccountIds: [] };
+  const account = { id: 2, date: '2026-10-05', amount: 5, category: 'Food', accountId: 'a1' };
+  assert.equal(applyEntryChange(state({ settings: cashOnly }), 'expense', null, account, '2026-11-10').settings.rolloverBase, 0);
 });
 
 test('an entry already in the list is not added twice', () => {

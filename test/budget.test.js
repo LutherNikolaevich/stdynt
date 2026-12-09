@@ -5,13 +5,24 @@ import { sanitizeData } from '../src/sanitize.js';
 
 const todayStr = '2026-11-23';
 const settings = { dailyBudget: 100, dailyRolloverStartDate: '2026-11-20', dailyBudgetSince: '2026-11-01', rolloverBase: 0 };
-const run = (expenses = [], income = []) => computeBudget({ settings, expenses, income, todayStr });
+const accounts = [
+  { id: 'bank', type: 'bank' },
+  { id: 'wallet', type: 'ewallet' }
+];
+const run = (expenses = [], income = []) => computeBudget({ settings, expenses, income, todayStr, accounts });
 
-test('account entries today do not touch the figure', () => {
-  const b = run([{ amount: 30, date: todayStr, accountId: 'bank' }], [{ amount: 50, date: todayStr, accountId: 'bank' }]);
-  assert.equal(b.spentToday, 0);
-  assert.equal(b.earnedToday, 0);
-  assert.equal(b.availableToday, 100 + 300);
+test('cash, bank and e-wallet entries count today by default', () => {
+  const b = run(
+    [
+      { amount: 30, date: todayStr },
+      { amount: 20, date: todayStr, accountId: 'bank' },
+      { amount: 10, date: todayStr, accountId: 'wallet' }
+    ],
+    [{ amount: 50, date: todayStr, accountId: 'bank' }]
+  );
+  assert.equal(b.spentToday, 60);
+  assert.equal(b.earnedToday, 50);
+  assert.equal(b.availableToday, 100 + 300 - 60 + 50);
 });
 
 test('cash entries today do', () => {
@@ -20,15 +31,107 @@ test('cash entries today do', () => {
   assert.equal(b.availableToday, 100 + 300 - 30 + 5);
 });
 
-test('account entries in the carry window are left out of the carry', () => {
-  const b = run([{ amount: 40, date: '2026-11-21', accountId: 'bank' }, { amount: 10, date: '2026-11-21' }]);
+test('an unknown account counts as cash', () => {
+  const b = computeBudget({
+    settings,
+    accounts,
+    expenses: [{ amount: 12, date: todayStr, accountId: 'gone' }],
+    income: [],
+    todayStr
+  });
+  assert.equal(b.spentToday, 12);
+});
+
+test('a custom cash-only scope leaves account entries out', () => {
+  const b = computeBudget({
+    settings: { ...settings, todaySources: 'custom', todayCash: true, todayAccountIds: [] },
+    accounts,
+    expenses: [
+      { amount: 30, date: todayStr },
+      { amount: 20, date: todayStr, accountId: 'bank' },
+      { amount: 10, date: todayStr, accountId: 'wallet' }
+    ],
+    income: [{ amount: 50, date: todayStr, accountId: 'wallet' }],
+    todayStr
+  });
+  assert.equal(b.spentToday, 30);
+  assert.equal(b.earnedToday, 0);
+});
+
+test('a custom scope counts only the picked bank account', () => {
+  const b = computeBudget({
+    settings: { ...settings, todaySources: 'custom', todayCash: false, todayAccountIds: ['bank'] },
+    accounts,
+    expenses: [
+      { amount: 7, date: todayStr },
+      { amount: 20, date: todayStr, accountId: 'bank' },
+      { amount: 10, date: todayStr, accountId: 'wallet' }
+    ],
+    income: [{ amount: 5, date: todayStr }, { amount: 50, date: todayStr, accountId: 'wallet' }],
+    todayStr
+  });
+  assert.equal(b.spentToday, 20);
+  assert.equal(b.earnedToday, 0);
+});
+
+test('a custom bank and e-wallet scope leaves cash entries out', () => {
+  const b = computeBudget({
+    settings: { ...settings, todaySources: 'custom', todayCash: false, todayAccountIds: ['bank', 'wallet'] },
+    accounts,
+    expenses: [
+      { amount: 7, date: todayStr },
+      { amount: 20, date: todayStr, accountId: 'bank' },
+      { amount: 10, date: todayStr, accountId: 'wallet' }
+    ],
+    income: [{ amount: 5, date: todayStr }, { amount: 50, date: todayStr, accountId: 'wallet' }],
+    todayStr
+  });
+  assert.equal(b.spentToday, 30);
+  assert.equal(b.earnedToday, 50);
+});
+
+test('an unknown account follows the cash rule under custom', () => {
+  const counted = computeBudget({
+    settings: { ...settings, todaySources: 'custom', todayCash: true, todayAccountIds: [] },
+    accounts,
+    expenses: [{ amount: 12, date: todayStr, accountId: 'gone' }],
+    income: [],
+    todayStr
+  });
+  assert.equal(counted.spentToday, 12);
+  const skipped = computeBudget({
+    settings: { ...settings, todaySources: 'custom', todayCash: false, todayAccountIds: [] },
+    accounts,
+    expenses: [{ amount: 12, date: todayStr, accountId: 'gone' }],
+    income: [],
+    todayStr
+  });
+  assert.equal(skipped.spentToday, 0);
+});
+
+test('account entries in the carry window are left out under custom cash-only', () => {
+  const b = computeBudget({
+    settings: { ...settings, todaySources: 'custom', todayCash: true, todayAccountIds: [] },
+    accounts,
+    expenses: [{ amount: 40, date: '2026-11-21', accountId: 'bank' }, { amount: 10, date: '2026-11-21' }],
+    income: [],
+    todayStr
+  });
   assert.equal(b.rolloverCarryover, 300 - 10);
   assert.equal(b.dayRows.find((r) => r.date === '2026-11-21').expenses.length, 1);
 });
 
-test('foldDelta ignores account entries', () => {
-  assert.equal(foldDelta(settings, todayStr, { amount: 20, date: '2026-11-10', accountId: 'bank' }, 'expense'), 0);
-  assert.equal(foldDelta(settings, todayStr, { amount: 20, date: '2026-11-10' }, 'expense'), -20);
+test('foldDelta follows the today scope', () => {
+  const cash = { amount: 20, date: '2026-11-10' };
+  const bank = { amount: 20, date: '2026-11-10', accountId: 'bank' };
+  assert.equal(foldDelta(settings, todayStr, bank, 'expense', accounts), -20);
+  assert.equal(foldDelta(settings, todayStr, cash, 'expense', accounts), -20);
+  const cashOnly = { ...settings, todaySources: 'custom', todayCash: true, todayAccountIds: [] };
+  assert.equal(foldDelta(cashOnly, todayStr, bank, 'expense', accounts), 0);
+  assert.equal(foldDelta(cashOnly, todayStr, cash, 'expense', accounts), -20);
+  const picked = { ...settings, todaySources: 'custom', todayCash: false, todayAccountIds: ['bank'] };
+  assert.equal(foldDelta(picked, todayStr, bank, 'expense', accounts), -20);
+  assert.equal(foldDelta(picked, todayStr, cash, 'expense', accounts), 0);
 });
 
 test('cashOnlyBaseFix gives back account entries baked into the base', () => {
@@ -53,6 +156,41 @@ test('sanitize runs the fix once', () => {
   assert.equal(once.settings.cashOnlyCarry, true);
   const twice = sanitizeData({ ...raw, settings: once.settings, expenses: once.expenses, accounts: once.accounts }, opts);
   assert.equal(twice.settings.rolloverBase, 70);
+});
+
+test('sanitize defaults and migrates the today sources', () => {
+  const opts = { todayStr, currencies: ['$'], defaultCategory: 'Other', defaultSettings: { currency: '$', alertThreshold: 80 } };
+  const bank = { id: 'bank', name: 'Bank', type: 'bank', balance: 0 };
+  const wallet = { id: 7, name: 'Wallet', type: 'ewallet', balance: 0 };
+  const old = sanitizeData({ settings: {} }, opts).settings;
+  assert.equal(old.todaySources, 'all');
+  assert.equal(old.todayCash, true);
+  assert.deepEqual(old.todayAccountIds, []);
+  const custom = sanitizeData(
+    {
+      settings: { todaySources: 'custom', todayCash: false, todayAccountIds: [7, '7', 'gone', 'bank'] },
+      accounts: [bank, wallet]
+    },
+    opts
+  ).settings;
+  assert.equal(custom.todaySources, 'custom');
+  assert.equal(custom.todayCash, false);
+  assert.deepEqual(custom.todayAccountIds, ['bank', 7]);
+  const looseCash = sanitizeData({ settings: { todayCash: 'yes' } }, opts).settings;
+  assert.equal(looseCash.todayCash, true);
+  const migrated = sanitizeData(
+    { settings: { todaySources: 'custom', todaySourceTypes: ['cash', 'ewallet'] }, accounts: [bank, wallet] },
+    opts
+  ).settings;
+  assert.equal(migrated.todayCash, true);
+  assert.deepEqual(migrated.todayAccountIds, [7]);
+  const migratedBank = sanitizeData(
+    { settings: { todaySources: 'custom', todaySourceTypes: ['bank'] }, accounts: [bank, wallet] },
+    opts
+  ).settings;
+  assert.equal(migratedBank.todayCash, false);
+  assert.deepEqual(migratedBank.todayAccountIds, ['bank']);
+  assert.equal(sanitizeData({ settings: { todaySources: 'nope' } }, opts).settings.todaySources, 'all');
 });
 
 test('monthly cash totals ignore accounts and use cash-side transfers', async () => {
