@@ -78,7 +78,7 @@ export const applyEntryChange = (d, kind, before, after, todayStr, index = 0) =>
   } else if (before) {
     list = list.filter((x) => x.id !== before.id);
   }
-  const delta = foldDelta(d.settings, todayStr, after, kind) - foldDelta(d.settings, todayStr, before, kind);
+  const delta = foldDelta(d.settings, todayStr, after, kind, d.accounts) - foldDelta(d.settings, todayStr, before, kind, d.accounts);
   return {
     ...d,
     [key]: list,

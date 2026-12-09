@@ -77,6 +77,16 @@ export const carryWindow = (settings, todayStr) => {
 
 export const isCash = (x) => x.accountId === undefined || x.accountId === null;
 
+export const inTodayScope = (entry, settings = {}, accounts = []) => {
+  if (settings.todaySources !== 'custom') return true;
+  const cash = settings.todayCash === true;
+  if (!entry || isCash(entry)) return cash;
+  const account = accounts.find((a) => String(a.id) === String(entry.accountId));
+  if (!account) return cash;
+  const ids = Array.isArray(settings.todayAccountIds) ? settings.todayAccountIds : [];
+  return ids.some((id) => String(id) === String(account.id));
+};
+
 const sumInto = (map, key, amount) => map.set(key, (map.get(key) || 0) + (Number(amount) || 0));
 
 const cashDelta = (t) => {
@@ -86,7 +96,7 @@ const cashDelta = (t) => {
   return 0;
 };
 
-export function computeBudget({ settings, expenses, income, todayStr }) {
+export function computeBudget({ settings, expenses, income, todayStr, accounts = [] }) {
   const daily = Number(settings.dailyBudget) || 0;
   const hasDaily = daily > 0;
   const skipWeekends = settings.skipWeekends === true;
@@ -98,13 +108,13 @@ export function computeBudget({ settings, expenses, income, todayStr }) {
   const expBy = new Map();
   const incBy = new Map();
   for (const e of expenses) {
-    if (!isCash(e) || !e.date || e.date < start || e.date > todayStr) continue;
+    if (!inTodayScope(e, settings, accounts) || !e.date || e.date < start || e.date > todayStr) continue;
     sumInto(spentBy, e.date, e.amount);
     if (!expBy.has(e.date)) expBy.set(e.date, []);
     expBy.get(e.date).push(e);
   }
   for (const e of income) {
-    if (!isCash(e) || !e.date || e.date < start || e.date > todayStr) continue;
+    if (!inTodayScope(e, settings, accounts) || !e.date || e.date < start || e.date > todayStr) continue;
     sumInto(earnedBy, e.date, e.amount);
     if (!incBy.has(e.date)) incBy.set(e.date, []);
     incBy.get(e.date).push(e);
@@ -158,8 +168,8 @@ const carriedDelta = (settings, todayStr, entry, kind) => {
   return kind === 'income' ? amount : -amount;
 };
 
-export const foldDelta = (settings, todayStr, entry, kind) =>
-  entry && isCash(entry) ? carriedDelta(settings, todayStr, entry, kind) : 0;
+export const foldDelta = (settings, todayStr, entry, kind, accounts = []) =>
+  entry && inTodayScope(entry, settings, accounts) ? carriedDelta(settings, todayStr, entry, kind) : 0;
 
 export const cashOnlyBaseFix = (settings, expenses, income, todayStr) => {
   let fix = 0;
@@ -172,7 +182,7 @@ export const uncountedReason = (settings, todayStr, date) => {
   if (!(Number(settings.dailyBudget) > 0) || !isDateStr(date)) return null;
   const { start } = carryWindow(settings, todayStr);
   if (date >= start) return null;
-  if (foldDelta(settings, todayStr, { date, amount: 1 }, 'expense') !== 0) return null;
+  if (carriedDelta(settings, todayStr, { date, amount: 1 }, 'expense') !== 0) return null;
   if (settings.resetCarryMonthly && date < periodBounds(todayStr, settings.monthStartDay).start) return 'closed-month';
   return 'before-budget';
 };

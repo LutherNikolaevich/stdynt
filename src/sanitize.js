@@ -295,6 +295,22 @@ export function sanitizeData(raw, { todayStr, currencies, defaultCategory, defau
   };
   const threshold = Number(s.alertThreshold);
   const base = Number(s.rolloverBase);
+  const sourceTypes = Array.isArray(s.todaySourceTypes) ? s.todaySourceTypes : null;
+  const migrating = sourceTypes !== null && s.todayAccountIds === undefined;
+  const wantedIds = migrating
+    ? accounts.filter((a) => sourceTypes.includes(a.type)).map((a) => a.id)
+    : Array.isArray(s.todayAccountIds)
+      ? s.todayAccountIds
+      : [];
+  const todayAccountIds = [];
+  const seenAccountIds = new Set();
+  for (const a of accounts) {
+    if (!wantedIds.some((id) => String(id) === String(a.id))) continue;
+    const key = String(a.id);
+    if (seenAccountIds.has(key)) continue;
+    seenAccountIds.add(key);
+    todayAccountIds.push(a.id);
+  }
   const settings = {
     currency:
       currencies.includes(s.currency) || (typeof s.currency === 'string' && /^\S{1,4}$/.test(s.currency))
@@ -309,6 +325,9 @@ export function sanitizeData(raw, { todayStr, currencies, defaultCategory, defau
     dailyBudgetSince: isRealDate(s.dailyBudgetSince) ? s.dailyBudgetSince : null,
     monthStartDay: clampStartDay(s.monthStartDay),
     resetCarryMonthly: s.resetCarryMonthly === true,
+    todaySources: s.todaySources === 'custom' ? 'custom' : 'all',
+    todayCash: migrating ? sourceTypes.includes('cash') : typeof s.todayCash === 'boolean' ? s.todayCash : true,
+    todayAccountIds,
     logSubs: true,
     cashOnlyCarry: true
   };
