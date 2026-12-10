@@ -18,10 +18,18 @@ const resolveRgb = (() => {
   };
 })();
 
+const readFallbackLevel = (well) => {
+  const t = getComputedStyle(well, '::before').transform;
+  const m = /^matrix\(([^)]+)\)$/.exec(t);
+  const scale = m ? Number(m[1].split(',')[3]) : NaN;
+  return Number.isFinite(scale) ? Math.min(1, Math.max(0, scale)) : null;
+};
+
 const LiquidWell = ({ level }) => {
   const canvasRef = useRef(null);
   const levelRef = useRef(level);
   const wakeRef = useRef(null);
+  const firstLevelRef = useRef(null);
   const [reduced, setReduced] = useState(prefersReducedMotion);
 
   useEffect(() => {
@@ -40,7 +48,10 @@ const LiquidWell = ({ level }) => {
   useEffect(() => {
     const canvas = canvasRef.current;
     const well = canvas?.parentElement;
-    if (!well || reduced) return;
+    if (!well || reduced) {
+      firstLevelRef.current = null;
+      return;
+    }
 
     const ctx = canvas.getContext('2d');
     const liquid = createLiquid();
@@ -78,17 +89,22 @@ const LiquidWell = ({ level }) => {
       fill.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.08)`);
       ctx.fillStyle = fill;
       ctx.fill(body);
+      const glow = ctx.createLinearGradient(0, base + 3, 0, base + 14);
+      glow.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.22)`);
+      glow.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      ctx.save();
+      ctx.clip(body);
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, base + 2, width, 14);
+      ctx.restore();
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.lineJoin = 'round';
-      ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.35)`;
-      ctx.shadowBlur = 10;
       ctx.stroke(surface);
-      ctx.shadowBlur = 0;
       ctx.strokeStyle = 'oklch(96% 0.017 92deg / 30%)';
       ctx.lineWidth = 1;
       ctx.save();
-      ctx.translate(0, 1);
+      ctx.translate(0, 1.5);
       ctx.stroke(surface);
       ctx.restore();
     };
@@ -160,6 +176,8 @@ const LiquidWell = ({ level }) => {
     });
     sight.observe(well);
 
+    if (firstLevelRef.current === null) firstLevelRef.current = readFallbackLevel(well) ?? levelRef.current;
+    shown = firstLevelRef.current;
     well.classList.add('live');
     resize();
     wake();
