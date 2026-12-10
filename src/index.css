@@ -703,18 +703,15 @@
     z-index: -1;
     background: linear-gradient(
       to bottom,
-      oklch(96% 0.017 92deg / 30%) 0 1px,
-      oklch(83% 0.06 85.5deg / 22%) 2px,
+      oklch(96% 0.017 92deg / 30%) 2px 3px,
+      oklch(83% 0.06 85.5deg / 22%) 3px,
       transparent 14px
     );
     border-top: 2px solid var(--sun);
+    background-origin: border-box;
     opacity: calc(var(--level, 0) * 1000);
-    transform: translateY(calc((1 - var(--level, 0)) * 100% - 2px));
+    transform: translateY(calc((1 - var(--level, 0)) * 100%));
     transition: transform 0.75s var(--spring-soft);
-  }
-
-  .well.debt::after {
-    display: none;
   }
 
   .well-liquid {
@@ -753,7 +750,7 @@
     }
 
     .well::after {
-      transform: translateY(calc(100% - 2px));
+      transform: translateY(100%);
     }
   }
 
