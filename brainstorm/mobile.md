@@ -1,4 +1,4 @@
-# Mobile UI/UX review — stdynt (under 1000px)
+# Mobile UI/UX review — pera (under 1000px)
 
 The phone shell is already unusually deliberate; the weak spots cluster in the sheet/menu lifecycle, not the layout.
 Two are correctness bugs: the sheet's focus lands after the tap gesture (iOS keyboard), and Android back changes the route under an open dialog.

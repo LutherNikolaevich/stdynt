@@ -205,6 +205,51 @@ export const parseAmount = (raw, zeroDecimal = false) => {
   return zeroDecimal ? Math.round(n) : Math.round(n * 100) / 100;
 };
 
+export const evalAmountExpr = (raw, zeroDecimal = false) => {
+  const s = String(raw ?? '').trim().replace(/[\s\u00a0\u202f]/g, '');
+  if (!s) return NaN;
+  if (!/[+\-*/]/.test(s)) return parseAmount(s, zeroDecimal);
+  const tokens = s.match(/[0-9.,']+|[+\-*/]|[^0-9.,'+\-*/]+/g);
+  if (!tokens || tokens.length % 2 === 0) return NaN;
+  const vals = [];
+  const ops = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (i % 2 === 0) {
+      const n = parseAmount(tokens[i], false);
+      if (!Number.isFinite(n)) return NaN;
+      vals.push(n);
+    } else {
+      if (!/^[+\-*/]$/.test(tokens[i])) return NaN;
+      ops.push(tokens[i]);
+    }
+  }
+  let pos = 0;
+  const parseTerm = () => {
+    let left = vals[pos++];
+    while (pos - 1 < ops.length && (ops[pos - 1] === '*' || ops[pos - 1] === '/')) {
+      const op = ops[pos - 1];
+      const right = vals[pos++];
+      if (op === '/') {
+        if (right === 0) return NaN;
+        left /= right;
+      } else {
+        left *= right;
+      }
+    }
+    return left;
+  };
+  let total = parseTerm();
+  while (pos - 1 < ops.length) {
+    const op = ops[pos - 1];
+    const right = parseTerm();
+    if (!Number.isFinite(right)) return NaN;
+    total = op === '+' ? total + right : total - right;
+  }
+  if (!Number.isFinite(total) || !(total > 0)) return NaN;
+  const out = zeroDecimal ? Math.round(total) : Math.round(total * 100) / 100;
+  return out > 0 ? out : NaN;
+};
+
 export const suggestDaily = (monthly, daysLeft, zeroDecimal = false) => {
   const n = Number(monthly) || 0;
   if (!(n > 0) || !(daysLeft > 0)) return 0;
@@ -389,12 +434,21 @@ export const startSubscription = (fields, { id, entryId, todayStr, time = null, 
 
 export const goalProgress = (goal) => {
   const target = Number(goal.target) || 0;
-  const saved = Math.round(goal.contributions.reduce((sum, c) => sum + (Number(c.amount) || 0), 0) * 100) / 100;
+  const saved = Math.max(
+    0,
+    Math.round(
+      goal.contributions.reduce(
+        (sum, c) => sum + (c.type === 'withdraw' ? -(Number(c.amount) || 0) : Number(c.amount) || 0),
+        0
+      ) * 100
+    ) / 100
+  );
   return {
     saved,
     remaining: Math.max(0, Math.round((target - saved) * 100) / 100),
     pct: target > 0 ? Math.min(100, (saved / target) * 100) : 0,
-    done: target > 0 && saved >= target
+    done: target > 0 && saved >= target,
+    spent: goal.spent === true
   };
 };
 
@@ -408,6 +462,10 @@ export const accountBalance = (account, { expenses = [], income = [], transfers 
     if (t.toId === id) total += amount(t);
     if (t.fromId === id) total -= amount(t);
   }
-  for (const g of goals) for (const c of g.contributions) if (c.accountId === id) total -= amount(c);
+  for (const g of goals) {
+    for (const c of g.contributions) {
+      if (c.accountId === id) total += c.type === 'withdraw' ? amount(c) : -amount(c);
+    }
+  }
   return Math.round(total * 100) / 100;
 };

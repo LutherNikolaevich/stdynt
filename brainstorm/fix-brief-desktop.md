@@ -1,4 +1,4 @@
-You are implementing a review you wrote earlier. Work in /Users/mcvoid/Documents/codes/stdynt (React 19 + Vite, plain CSS, no framework). git branch: main, clean tree.
+You are implementing a review you wrote earlier. Work in /Users/mcvoid/Documents/codes/pera (React 19 + Vite, plain CSS, no framework). git branch: main, clean tree.
 
 Read brainstorm/desktop.md, the section "Improvements (ranked by impact ÷ effort)" - items 1 through 15. Implement all 15 items. Do NOT implement the "Three bolder ideas" section (A, B, C) - those are proposals only. Do not re-litigate the "Checked and already good" list.
 
