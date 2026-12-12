@@ -1,6 +1,6 @@
 {
-  "name": "stdynt",
-  "short_name": "stdynt",
+  "name": "pera",
+  "short_name": "pera",
   "description": "Student budget tracker with daily rollover",
   "start_url": "./#/today",
   "display": "standalone",

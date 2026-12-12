@@ -30,7 +30,7 @@ export default function Shell({
             <ArrowLeft size={22} strokeWidth={2} aria-hidden="true" />
           </a>
         ) : (
-          <span className="brand">stdynt</span>
+          <span className="brand">pera</span>
         )}
         <span className={hideDate ? 'sr-only' : 'topbar-date'}>{dateLabel}</span>
         {!isSettings && (

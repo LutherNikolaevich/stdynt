@@ -32,7 +32,7 @@ const CSP = [
 ].join('; ');
 
 const contentSecurityPolicy = () => ({
-  name: 'stdynt-csp',
+  name: 'pera-csp',
   apply: 'build',
   transformIndexHtml: () => [
     { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' }
@@ -48,7 +48,7 @@ const precacheManifest = () => {
   let outDir = 'dist';
   let swTemplate = 'public/sw.js';
   return {
-    name: 'stdynt-precache',
+    name: 'pera-precache',
     apply: 'build',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
@@ -85,7 +85,7 @@ const precacheManifest = () => {
 };
 
 const minifyCssAssets = () => ({
-  name: 'stdynt-minify-css',
+  name: 'pera-minify-css',
   apply: 'build',
   generateBundle(_options, bundle) {
     for (const asset of Object.values(bundle)) {
@@ -99,7 +99,7 @@ const minifyCssAssets = () => ({
 const inlineCriticalCss = () => {
   let outDir = 'dist';
   return {
-    name: 'stdynt-inline-css',
+    name: 'pera-inline-css',
     apply: 'build',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
@@ -163,7 +163,7 @@ const precompress = () => {
   let outDir = 'dist';
   const compressible = /\.(?:css|html|js|json|svg|txt|webmanifest)$/;
   return {
-    name: 'stdynt-precompress',
+    name: 'pera-precompress',
     apply: 'build',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
@@ -184,7 +184,7 @@ const precompress = () => {
 };
 
 const deferredCssDev = () => ({
-  name: 'stdynt-deferred-css-dev',
+  name: 'pera-deferred-css-dev',
   apply: 'serve',
   transformIndexHtml(html) {
     return html.replace('href="/src/deferred.css"', 'href="/src/deferred.css?direct"');
@@ -192,7 +192,7 @@ const deferredCssDev = () => ({
 });
 
 const preloadFont = () => ({
-  name: 'stdynt-preload-font',
+  name: 'pera-preload-font',
   apply: 'build',
   transformIndexHtml(_html, ctx) {
     const font = Object.keys(ctx.bundle || {}).find((name) => /-latin-wdth-normal-.*\.woff2$/.test(name));

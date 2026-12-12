@@ -1,7 +1,7 @@
 You are a UI/UX design reviewer. Work read-only: do not edit, create, or delete repo files except the one report file named below. Do not commit. Do not run npm install. Do not start long-running servers.
 
 Context
-Repo: /Users/mcvoid/Documents/codes/stdynt - "stdynt", a student budget tracker PWA.
+Repo: /Users/mcvoid/Documents/codes/pera - "pera", a student budget tracker PWA.
 Stack: React 19 + Vite, plain CSS. No UI framework, no Tailwind.
 Key files:
 - src/App.jsx (main app, ~6700 lines, all views)

@@ -22,7 +22,7 @@ for (const [name, value] of Object.entries({
   mobile: '1',
   connectivity: '4G',
   medianMetric: 'SpeedIndex',
-  label: 'stdynt perf'
+  label: 'pera perf'
 })) {
   submit.searchParams.set(name, value);
 }

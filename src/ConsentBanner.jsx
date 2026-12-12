@@ -14,7 +14,7 @@ export default function ConsentBanner() {
         Share anonymous usage data?
       </p>
       <p className="consent-copy">
-        It tells us which screens people use and where stdynt is slow. Your amounts, notes and categories stay on this
+        It tells us which screens people use and where pera is slow. Your amounts, notes and categories stay on this
         phone.
       </p>
       <div className="consent-actions">

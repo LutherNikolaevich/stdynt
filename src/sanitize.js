@@ -1,4 +1,4 @@
-import { isDateStr, clampStartDay, cashOnlyBaseFix, parseDate, toDateStr, addDays, planEach, PLAN_FREQUENCIES } from './budget.js';
+import { isDateStr, clampStartDay, cashOnlyBaseFix, parseDate, toDateStr, addDays, planEach, PLAN_FREQUENCIES, parseAmount } from './budget.js';
 
 export const AMOUNT_MAX = 999999999;
 export const NOTE_MAX = 80;
@@ -71,6 +71,135 @@ export const buildCsv = (entries, { accounts = [], transfers = [], todayStr }) =
     }
   }
   return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+};
+
+const parseCsvRows = (raw) => {
+  const s = String(raw || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (s[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && s[i + 1] === '\n') i += 1;
+      row.push(cell);
+      if (row.some((c) => c !== '')) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell);
+  if (row.some((c) => c !== '')) rows.push(row);
+  return rows;
+};
+
+const unescapeCsvCell = (v) => String(v ?? '').trim().replace(/^'(?=[=+\-@\t\r])/, '');
+
+export const parseCsv = (text, { todayStr, zeroDecimal = false, accounts = [], defaultCategory }) => {
+  const rows = parseCsvRows(text);
+  if (rows.length < 2) {
+    return { error: 'missing-columns', expenses: [], income: [], transfers: [], newCategories: [], dropped: 0 };
+  }
+  const headers = rows[0].map((h) => unescapeCsvCell(h).toLowerCase());
+  const col = (...names) => names.map((n) => headers.indexOf(n)).find((i) => i >= 0) ?? -1;
+  const iId = col('id');
+  const iType = col('type');
+  const iDate = col('date');
+  const iTime = col('time');
+  const iCat = col('category');
+  const iAmt = col('amount');
+  const iNote = col('note', 'description');
+  const iAcc = col('account');
+  const iTo = col('to account', 'to_account');
+  if (iAmt < 0) {
+    return { error: 'missing-columns', expenses: [], income: [], transfers: [], newCategories: [], dropped: 0 };
+  }
+
+  const seenIds = new Set();
+  const makeId = (raw) => {
+    const s = unescapeCsvCell(raw);
+    let candidate = null;
+    if (s) {
+      const n = Number(s);
+      if (/^\d+(\.\d+)?$/.test(s) && Number.isFinite(n)) candidate = n;
+      else if (s.length <= ID_MAX) candidate = s;
+    }
+    while (candidate === null || seenIds.has(candidate)) candidate = Date.now() + Math.random();
+    seenIds.add(candidate);
+    return candidate;
+  };
+  const findAcc = (raw) => {
+    const name = unescapeCsvCell(raw);
+    if (!name || /^cash$/i.test(name)) return null;
+    return accounts.find((a) => a.name.toLowerCase() === name.toLowerCase())?.id;
+  };
+
+  const expenses = [];
+  const income = [];
+  const transfers = [];
+  const catSet = new Set();
+  let dropped = 0;
+
+  for (let r = 1; r < rows.length; r += 1) {
+    const row = rows[r];
+    const amount = parseAmount(unescapeCsvCell(row[iAmt]), zeroDecimal);
+    if (!validAmount(amount)) {
+      dropped += 1;
+      continue;
+    }
+    const kind = iType >= 0 ? unescapeCsvCell(row[iType]).toLowerCase() : 'expense';
+    const rawDate = iDate >= 0 ? unescapeCsvCell(row[iDate]) : '';
+    const date = isRealDate(rawDate) ? rawDate : todayStr;
+    const rawTime = iTime >= 0 ? unescapeCsvCell(row[iTime]) : '';
+    const time = parseEntryClock({ time: rawTime });
+    const note = iNote >= 0 ? clip(unescapeCsvCell(row[iNote]), NOTE_MAX) : '';
+    const id = makeId(iId >= 0 ? row[iId] : '');
+
+    if (kind === 'transfer') {
+      const fromId = iAcc >= 0 ? findAcc(row[iAcc]) : null;
+      const toId = iTo >= 0 ? findAcc(row[iTo]) : null;
+      if (fromId === undefined || toId === undefined || fromId === toId) {
+        dropped += 1;
+        continue;
+      }
+      transfers.push({ id, fromId, toId, amount, note, date, time });
+      continue;
+    }
+
+    const accId = iAcc >= 0 ? findAcc(row[iAcc]) : null;
+    const accountPart = accId !== undefined && accId !== null ? { accountId: accId } : {};
+    if (kind === 'income') {
+      income.push({ id, amount, note, date, time, ...accountPart });
+    } else {
+      const rawCat = iCat >= 0 ? clip(unescapeCsvCell(row[iCat]), CATEGORY_NAME_MAX) : '';
+      const category = rawCat || defaultCategory;
+      if (rawCat) catSet.add(rawCat);
+      expenses.push({ id, amount, category, note, date, time, ...accountPart });
+    }
+  }
+
+  return { expenses, income, transfers, newCategories: [...catSet], dropped };
 };
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -153,10 +282,12 @@ export function sanitizeData(raw, { todayStr, currencies, defaultCategory, defau
     name: clip(g.name, NAME_MAX),
     target: Number(g.target),
     createdAt: isRealDate(g.createdAt) ? g.createdAt : todayStr,
+    ...(g.spent === true ? { spent: true, ...(isRealDate(g.spentDate) ? { spentDate: g.spentDate } : {}) } : {}),
     contributions: keep(g.contributions, (c) => validAmount(c.amount)).map((c) => ({
       id: uniqueId(c.id),
       amount: Number(c.amount),
       date: entryDate(c),
+      ...(c.type === 'withdraw' ? { type: 'withdraw' } : {}),
       ...accountLink(c)
     }))
   }));

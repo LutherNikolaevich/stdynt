@@ -1,6 +1,6 @@
 
 const GA_ID = String(import.meta.env.VITE_GA_ID || '').trim();
-const STORAGE_KEY = 'stdynt_consent_v1';
+const STORAGE_KEY = 'pera_consent_v1';
 const CHOICES = new Set(['granted', 'denied']);
 
 export const analyticsEnabled = Boolean(GA_ID);

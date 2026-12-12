@@ -16,14 +16,14 @@ for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
 
 const TEXT_ENTRY = 'input, textarea, select, [contenteditable], [contenteditable] *';
 document.addEventListener('contextmenu', (event) => {
-  if (event.pointerType === 'mouse') return;
+  if (event.pointerType !== 'touch') return;
   if (event.target instanceof Element && event.target.closest(TEXT_ENTRY)) return;
   event.preventDefault();
 });
 
 const readSaved = () => {
   try {
-    return localStorage.getItem('stdynt_data_v1');
+    return localStorage.getItem('pera_data_v1');
   } catch {
     return null;
   }
@@ -35,7 +35,7 @@ const saveCopy = (text) => {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `stdynt-data-copy-${day}.json`;
+  a.download = `pera-data-copy-${day}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -83,8 +83,8 @@ class ErrorBoundary extends React.Component {
             </h1>
             <p style={{ marginBottom: '16px', fontSize: '0.9375rem', color: 'oklch(83% 0.03 110deg)' }}>
               {saved
-                ? 'stdynt hit a problem it could not recover from. What you saved is still on this device. Save a copy of it before trying anything else.'
-                : 'stdynt hit a problem it could not recover from.'}
+                ? 'pera hit a problem it could not recover from. What you saved is still on this device. Save a copy of it before trying anything else.'
+                : 'pera hit a problem it could not recover from.'}
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {saved && (
@@ -93,7 +93,7 @@ class ErrorBoundary extends React.Component {
                 </button>
               )}
               <button type="button" className={`btn ${saved ? 'outline' : 'ink'}`} onClick={() => window.location.reload()}>
-                Reload stdynt
+                Reload pera
               </button>
             </div>
           </div>
